@@ -445,16 +445,18 @@ body {
   flex-wrap: wrap;
 }
 
-/* === MODAL === */
+/* === MODAL（全モーダル共通：z-index 1200・iOS Safari 100dvh＋ヘッダー/フッター固定＋本文のみ快適スクロール） === */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  height: 100dvh;
+  z-index: 1200;
   background: rgba(0, 0, 0, 0.78);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px;
+  padding: max(12px, env(safe-area-inset-top, 0px)) 12px max(12px, env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
 }
 
 .modal-window {
@@ -464,8 +466,10 @@ body {
   color: #f3efe4;
   max-width: 880px;
   width: 100%;
-  max-height: 92vh;
-  overflow-y: auto;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .modal-head {
@@ -475,10 +479,29 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
 }
 
 .modal-body {
   padding: 14px 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.modal-footer {
+  background: #07110b;
+  padding: 10px 16px;
+  border-top: 1px solid #2b503c;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 /* === TABLES & ALERTS === */
@@ -686,14 +709,14 @@ body {
     padding-right: 8px !important;
   }
 
-  /* 1. 極薄トップステータスバー (46px固定) */
+  /* 1. 極薄トップステータスバー (46px固定・z-index 150) */
   .mobile-top-bar {
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
     height: 46px;
-    z-index: 950;
+    z-index: 150;
     background: linear-gradient(180deg, #0b2416 0%, #07170e 100%);
     border-bottom: 1.5px solid #c49d40;
     display: flex;
@@ -845,14 +868,14 @@ body {
     padding: 8px 10px;
   }
 
-  /* 3. 親指メインアクションバー (高さ48px・ボトムナビ直上) */
+  /* 3. 親指メインアクションバー (高さ48px・ボトムナビ直上・z-index 140) */
   .mobile-action-bar {
     position: fixed;
     left: 0;
     right: 0;
     bottom: calc(56px + env(safe-area-inset-bottom, 0px));
     height: 48px;
-    z-index: 940;
+    z-index: 140;
     background: rgba(7, 20, 13, 0.96);
     border-top: 1px solid #2b543e;
     display: flex;
@@ -898,7 +921,7 @@ body {
     border: 1px solid #ffffff;
   }
 
-  /* 4. 画面最下部：等幅5アイコン固定ボトムナビ (56px + safe-area) */
+  /* 4. 画面最下部：等幅5アイコン固定ボトムナビ (56px + safe-area・z-index 150) */
   .mobile-bottom-nav {
     position: fixed;
     left: 0;
@@ -906,7 +929,7 @@ body {
     bottom: 0;
     height: calc(56px + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    z-index: 950;
+    z-index: 150;
     background: #06130c;
     border-top: 1.5px solid #c49d40;
     display: grid;
@@ -995,19 +1018,24 @@ body {
     border: 1px solid #06130c;
   }
 
-  /* 5. ボトムシート（馬場ケア・進行・メニュー） */
+  /* 5. ボトムシート（馬場ケア・進行・メニュー・z-index 1150） */
   .mobile-sheet-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 1050;
+    height: 100dvh;
+    z-index: 1150;
     background: rgba(0, 0, 0, 0.56);
     display: flex;
     align-items: flex-end;
+    overscroll-behavior: contain;
   }
   .mobile-bottom-sheet {
     width: 100%;
-    max-height: 76vh;
+    max-height: 76dvh;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
     background: #0a1d13;
     border-top: 2px solid #c49d40;
     border-radius: 14px 14px 0 0;

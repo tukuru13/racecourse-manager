@@ -159,15 +159,14 @@ export const SecretaryMilestoneModal: React.FC<SecretaryMilestoneModalProps> = (
               ))}
             </ul>
           </div>
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" className="btn btn-turf" onClick={onClose}>
-              あとで確認する
-            </button>
-            <button type="button" className="btn btn-brass" onClick={() => onAction(event.ctaTarget)}>
-              {event.ctaLabel}
-            </button>
-          </div>
+        </div>
+        <div className="modal-footer" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-turf" onClick={onClose}>
+            あとで確認する
+          </button>
+          <button type="button" className="btn btn-brass" onClick={() => onAction(event.ctaTarget)}>
+            {event.ctaLabel}
+          </button>
         </div>
       </div>
     </div>

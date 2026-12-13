@@ -154,12 +154,11 @@ export const AnnualReportModal: React.FC<AnnualReportModalProps> = ({
               </div>
             </div>
           )}
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-brass" onClick={onClose}>
-              新年度（{report.year + 1}年目 1月）をスタート ▶
-            </button>
-          </div>
+        </div>
+        <div className="modal-footer" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-brass" onClick={onClose}>
+            新年度（{report.year + 1}年目 1月）をスタート ▶
+          </button>
         </div>
       </div>
     </div>

@@ -125,6 +125,7 @@ export const OpeningPrologueModal: React.FC<OpeningPrologueModalProps> = ({
 
         {/* SLIDE 1: 導入ストーリー */}
         {step === 1 && (
+          <>
           <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div
               style={{
@@ -175,17 +176,18 @@ export const OpeningPrologueModal: React.FC<OpeningPrologueModalProps> = ({
                 </div>
               ))}
             </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="button" className="btn btn-brass" style={{ padding: '9px 22px', fontSize: 13 }} onClick={() => setStep(2)}>
-                次へ（運営秘書ロボの起動）▶
-              </button>
-            </div>
           </div>
+          <div className="modal-footer" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-brass" style={{ padding: '9px 22px', fontSize: 13 }} onClick={() => setStep(2)}>
+              次へ（運営秘書ロボの起動）▶
+            </button>
+          </div>
+          </>
         )}
 
         {/* SLIDE 2: 運営秘書ロボの起動 */}
         {step === 2 && (
+          <>
           <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div
               style={{
@@ -214,31 +216,32 @@ export const OpeningPrologueModal: React.FC<OpeningPrologueModalProps> = ({
                 </p>
               </div>
             </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-              <button type="button" className="btn btn-turf" onClick={() => setStep(1)}>
-                ◀ ストーリーへ戻る
-              </button>
-              {mode === 'rewatch' ? (
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="btn btn-turf" onClick={() => setStep(3)}>
-                    新規競馬場で開業し直す
-                  </button>
-                  <button type="button" className="btn btn-brass" onClick={onClose}>
-                    ✓ 現在の競馬場へ戻る
-                  </button>
-                </div>
-              ) : (
-                <button type="button" className="btn btn-brass" style={{ padding: '9px 22px', fontSize: 13 }} onClick={() => setStep(3)}>
-                  次へ（47都道府県・コース設計へ）▶
-                </button>
-              )}
-            </div>
           </div>
+          <div className="modal-footer">
+            <button type="button" className="btn btn-turf" onClick={() => setStep(1)}>
+              ◀ ストーリーへ戻る
+            </button>
+            {mode === 'rewatch' ? (
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="btn btn-turf" onClick={() => setStep(3)}>
+                  新規競馬場で開業し直す
+                </button>
+                <button type="button" className="btn btn-brass" onClick={onClose}>
+                  ✓ 現在の競馬場へ戻る
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="btn btn-brass" style={{ padding: '9px 22px', fontSize: 13 }} onClick={() => setStep(3)}>
+                次へ（47都道府県・コース設計へ）▶
+              </button>
+            )}
+          </div>
+          </>
         )}
 
         {/* SLIDE 3: 開業セットアップ（47都道府県・競馬場名・コース設計プリセット） */}
         {step === 3 && (
+          <>
           <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
             {/* 1. 47都道府県選択 */}
             <div>
@@ -534,6 +537,20 @@ export const OpeningPrologueModal: React.FC<OpeningPrologueModalProps> = ({
               </div>
             )}
           </div>
+          <div className="modal-footer">
+            <button type="button" className="btn btn-turf" onClick={() => setStep(2)}>
+              ◀ 戻る
+            </button>
+            <button
+              type="button"
+              className="btn btn-brass"
+              style={{ padding: '9px 18px', fontSize: 13 }}
+              onClick={() => onConfirmFounding(selectedPrefId, trackName, course)}
+            >
+              🏁 {canCancel ? 'この条件で新規開業する' : 'オーナー就任・第11の競馬場を開業！'}
+            </button>
+          </div>
+          </>
         )}
       </div>
     </div>

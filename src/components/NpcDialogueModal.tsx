@@ -940,12 +940,11 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({
               </div>
             </div>
           )}
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" className="btn btn-brass" onClick={handleClose}>
-              {vipPartyMode ? 'パーティを締める' : '会話を終える'}
-            </button>
-          </div>
+        </div>
+        <div className="modal-footer" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-brass" onClick={handleClose}>
+            {vipPartyMode ? 'パーティを締める' : '会話を終える'}
+          </button>
         </div>
       </div>
     </div>
