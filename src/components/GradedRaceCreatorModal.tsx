@@ -9,6 +9,7 @@ import {
 } from '../engine/programEngine';
 import { renderCourseBlueprint } from '../renderers/courseBlueprintRenderer';
 import type { CustomGradedRace, GameState, GradedSlotKey, SurfaceType } from '../types/game';
+import { ModalPortal } from './ModalPortal';
 
 interface GradedRaceCreatorModalProps {
   open: boolean;
@@ -106,6 +107,7 @@ export const GradedRaceCreatorModal: React.FC<GradedRaceCreatorModalProps> = ({
   };
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop">
       <div className="modal-window" style={{ maxWidth: 860 }}>
         <div className="modal-head">
@@ -436,5 +438,6 @@ export const GradedRaceCreatorModal: React.FC<GradedRaceCreatorModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

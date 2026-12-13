@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { FastForwardMode, FastForwardOptions, FastForwardReport } from '../engine/simulationEngine';
 import type { GameState } from '../types/game';
+import { ModalPortal } from './ModalPortal';
 
 interface FastForwardModalProps {
   open: boolean;
@@ -32,6 +33,7 @@ export const FastForwardModal: React.FC<FastForwardModalProps> = ({
   };
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop">
       <div className="modal-window" style={{ maxWidth: 540 }}>
         <div className="modal-head">
@@ -191,5 +193,6 @@ export const FastForwardModal: React.FC<FastForwardModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

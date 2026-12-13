@@ -6,6 +6,7 @@ import { calculateTotalFixedMaintenance, getActiveMeetingProgram } from '../engi
 import { formatFinishClock } from '../engine/racePhysicsEngine';
 import { computeTodayTrackBias } from '../engine/turfEngine';
 import type { GameState, NpcId } from '../types/game';
+import { ModalPortal } from './ModalPortal';
 import { formatManYen } from './PersistentHudAndNav';
 
 interface DialogueTurn {
@@ -796,6 +797,7 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({
   };
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop" onClick={handleClose}>
       <div className="modal-window" style={{ maxWidth: 660 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
@@ -948,5 +950,6 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

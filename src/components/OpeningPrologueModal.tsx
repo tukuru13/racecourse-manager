@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { COURSE_PRESETS } from '../data/presetsAndMaster';
 import { PREFECTURES, REGION_LABELS } from '../data/prefectures';
 import type { CourseConfig, CoursePresetId, RegionId, StraightLength, TrackDirection } from '../types/game';
+import { ModalPortal } from './ModalPortal';
 import { SecretaryAvatar } from './SecretaryAvatar';
 
 export type OpeningModalMode = 'first_boot' | 'rewatch' | 'setup';
@@ -83,6 +84,7 @@ export const OpeningPrologueModal: React.FC<OpeningPrologueModalProps> = ({
   };
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop">
       <div className="modal-window" style={{ maxWidth: step === 3 ? 880 : 640 }}>
         <div className="modal-head">
@@ -554,5 +556,6 @@ export const OpeningPrologueModal: React.FC<OpeningPrologueModalProps> = ({
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 };

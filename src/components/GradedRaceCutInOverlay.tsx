@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import type { ActiveMeetingProgram } from '../engine/economyEngine';
 import type { RaceEntry } from '../types/game';
+import { ModalPortal } from './ModalPortal';
 import { formatManYen } from './PersistentHudAndNav';
 
 interface GradedRaceCutInOverlayProps {
@@ -68,9 +69,10 @@ export const GradedRaceCutInOverlay: React.FC<GradedRaceCutInOverlayProps> = ({
   }, [program.grade, program.isAltGi, onComplete]);
 
   return (
+    <ModalPortal>
     <div
       className="modal-backdrop graded-cutin-backdrop"
-      style={{ zIndex: 1200, cursor: 'pointer' }}
+      style={{ zIndex: 9999, cursor: 'pointer' }}
       onClick={onComplete}
     >
       <div
@@ -145,5 +147,6 @@ export const GradedRaceCutInOverlay: React.FC<GradedRaceCutInOverlayProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

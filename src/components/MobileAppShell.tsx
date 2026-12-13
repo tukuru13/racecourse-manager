@@ -13,6 +13,7 @@ import {
   getResodCostMan,
 } from '../engine/turfEngine';
 import type { ActiveTabId, GameState } from '../types/game';
+import { ModalPortal } from './ModalPortal';
 import { formatManYen } from './PersistentHudAndNav';
 
 type MobileSheetType = 'turf' | 'advance' | 'menu' | null;
@@ -235,8 +236,9 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
         })}
       </nav>
 
-      {/* 4. 下からスライドするボトムシート（馬場ケア / 進行 / メニュー） */}
+      {/* 4. 下からスライドするボトムシート（Portal描画＋背面スクロールロック） */}
       {activeSheet && (
+        <ModalPortal>
         <div className="mobile-sheet-backdrop" onClick={() => setActiveSheet(null)}>
           <div className="mobile-bottom-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="mobile-sheet-handle" />
@@ -434,6 +436,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
             )}
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

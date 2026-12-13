@@ -22,11 +22,13 @@ html,
 body {
   margin: 0;
   padding: 0;
+  min-height: 100dvh;
   background: var(--bg-shell);
   color: var(--ink-main);
   font-family: 'BIZ UDPGothic', 'Noto Sans JP', sans-serif;
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .mono {
@@ -445,13 +447,13 @@ body {
   flex-wrap: wrap;
 }
 
-/* === MODAL（全モーダル共通：z-index 1200・iOS Safari 100dvh＋ヘッダー/フッター固定＋本文のみ快適スクロール） === */
+/* === MODAL（全モーダル共通：Portal＋z-index 9999・濃遮蔽・iOS Safari 100dvh＋ヘッダー/フッター固定＋本文のみ快適スクロール） === */
 .modal-backdrop {
   position: fixed;
   inset: 0;
   height: 100dvh;
-  z-index: 1200;
-  background: rgba(0, 0, 0, 0.78);
+  z-index: 9999;
+  background: rgba(6, 14, 10, 0.88);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -694,7 +696,7 @@ body {
   display: none !important;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 540px) and (orientation: landscape) {
   .desktop-only {
     display: none !important;
   }
@@ -704,7 +706,7 @@ body {
 
   .main-area {
     padding-top: 52px !important;
-    padding-bottom: calc(114px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px)) !important;
     padding-left: 8px !important;
     padding-right: 8px !important;
   }
@@ -1018,13 +1020,13 @@ body {
     border: 1px solid #06130c;
   }
 
-  /* 5. ボトムシート（馬場ケア・進行・メニュー・z-index 1150） */
+  /* 5. ボトムシート（馬場ケア・進行・メニュー・Portal z-index 9990・濃遮蔽） */
   .mobile-sheet-backdrop {
     position: fixed;
     inset: 0;
     height: 100dvh;
-    z-index: 1150;
-    background: rgba(0, 0, 0, 0.56);
+    z-index: 9990;
+    background: rgba(6, 14, 10, 0.86);
     display: flex;
     align-items: flex-end;
     overscroll-behavior: contain;
@@ -1080,7 +1082,7 @@ body {
 }
 
 /* === Step 2: スマホ各タブセグメント・netkeiba風馬カード・ネイティブタッチUX === */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 540px) and (orientation: landscape) {
   body {
     user-select: none;
     -webkit-user-select: none;
@@ -1173,8 +1175,8 @@ body {
   }
 }
 
-/* === スマホ横画面（Landscape / Switch携帯モード風 2カラムUI） === */
-@media (max-height: 520px) and (orientation: landscape) {
+/* === スマホ横画面（Landscape / Switch携帯モード風 2カラムUI：高さ540px以下） === */
+@media (max-height: 540px) and (orientation: landscape) {
   .desktop-only {
     display: none !important;
   }
@@ -1182,9 +1184,11 @@ body {
     display: block !important;
   }
 
+  /* 上部ステータスバー：高さ36pxの極薄1行 */
   .mobile-top-bar {
-    height: 34px !important;
+    height: 36px !important;
     padding: 0 10px !important;
+    z-index: 150 !important;
   }
   .mobile-date-line,
   .mobile-acc-track {
@@ -1201,32 +1205,48 @@ body {
     font-size: 13px !important;
   }
 
+  /* 下部ナビ(左52%)＋親指アクションバー(右48%)を高さ42pxの1行へ統合 */
+  .mobile-bottom-nav {
+    left: 0 !important;
+    right: 48% !important;
+    bottom: 0 !important;
+    height: calc(42px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    border-right: 1px solid #2b543e;
+    z-index: 150 !important;
+  }
+  .mobile-nav-item {
+    flex-direction: row !important;
+    gap: 3px !important;
+    padding: 2px !important;
+  }
+  .mobile-nav-icon {
+    font-size: 14px !important;
+  }
+  .mobile-nav-label {
+    font-size: 9px !important;
+  }
+
   .mobile-action-bar {
-    bottom: calc(40px + env(safe-area-inset-bottom, 0px)) !important;
-    height: 38px !important;
-    padding: 3px 8px !important;
+    left: 52% !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    height: calc(42px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 3px 6px calc(3px + env(safe-area-inset-bottom, 0px)) !important;
+    border-top: 1.5px solid #c49d40 !important;
+    z-index: 150 !important;
   }
   .mobile-act-primary,
   .mobile-act-sub,
   .mobile-act-tool {
-    min-height: 30px !important;
-    font-size: 11px !important;
-  }
-
-  .mobile-bottom-nav {
-    height: calc(40px + env(safe-area-inset-bottom, 0px)) !important;
-  }
-  .mobile-nav-item {
-    flex-direction: row !important;
-    gap: 4px !important;
-  }
-  .mobile-nav-icon {
-    font-size: 15px !important;
+    min-height: 32px !important;
+    font-size: 10.5px !important;
+    padding: 2px 4px !important;
   }
 
   .main-area {
-    padding-top: 38px !important;
-    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-top: 40px !important;
+    padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px)) !important;
     padding-left: 8px !important;
     padding-right: 8px !important;
   }
@@ -1235,14 +1255,14 @@ body {
     margin-bottom: 4px !important;
   }
   .mobile-secretary-bubble {
-    min-height: 30px !important;
+    min-height: 28px !important;
     padding: 2px 8px !important;
   }
 
-  /* 左65% 競馬場ジオラマCanvas ／ 右35% 縦パネル */
+  /* 左58% ジオラマCanvas（max-height: calc(100dvh - 96px)）／ 右42% 独立縦スクロール領域 */
   .park-landscape-board {
     display: grid !important;
-    grid-template-columns: 65% 35% !important;
+    grid-template-columns: 58% 42% !important;
     align-items: stretch;
   }
   .park-landscape-board > div:first-child {
@@ -1251,13 +1271,13 @@ body {
   }
   .park-landscape-board .diorama-wrap {
     grid-column: 1;
-    max-height: calc(100vh - 155px);
+    max-height: calc(100dvh - 96px);
     display: flex;
     align-items: center;
     background: #07110b;
   }
   .park-landscape-board .diorama-wrap canvas {
-    max-height: calc(100vh - 155px);
+    max-height: calc(100dvh - 96px);
     object-fit: contain;
   }
   .park-landscape-board .park-info-strip {
@@ -1265,8 +1285,27 @@ body {
     display: flex !important;
     flex-direction: column !important;
     overflow-y: auto;
-    max-height: calc(100vh - 155px);
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    max-height: calc(100dvh - 96px);
     padding: 6px !important;
     gap: 6px !important;
+  }
+
+  /* 横画面モーダル：必ず画面内に収まりフッター固定＋本文スクロール */
+  .modal-backdrop {
+    padding: 8px 12px !important;
+  }
+  .modal-window {
+    max-height: calc(100dvh - 16px) !important;
+  }
+  .modal-head {
+    padding: 7px 12px !important;
+  }
+  .modal-body {
+    padding: 10px 12px !important;
+  }
+  .modal-footer {
+    padding: 7px 12px !important;
   }
 }

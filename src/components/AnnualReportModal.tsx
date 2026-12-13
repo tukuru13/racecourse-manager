@@ -1,5 +1,6 @@
 import React from 'react';
 import type { AnnualGoalTarget, AnnualSettlementReport } from '../types/game';
+import { ModalPortal } from './ModalPortal';
 import { formatManYen } from './PersistentHudAndNav';
 import { SecretaryAvatar } from './SecretaryAvatar';
 
@@ -30,6 +31,7 @@ export const AnnualReportModal: React.FC<AnnualReportModalProps> = ({
   const wearOk = report.actualAvgWear <= report.goals.maxAvgWearTarget;
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop">
       <div className="modal-window" style={{ maxWidth: 620 }}>
         <div className="modal-head">
@@ -162,5 +164,6 @@ export const AnnualReportModal: React.FC<AnnualReportModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

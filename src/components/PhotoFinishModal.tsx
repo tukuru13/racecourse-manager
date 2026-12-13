@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { formatFinishClock, formatMarginFromSec, type LiveRunner } from '../engine/racePhysicsEngine';
 import { renderSlitPhotoFinish, type SlitToneMode } from '../renderers/photoFinishRenderer';
+import { ModalPortal } from './ModalPortal';
 
 interface PhotoFinishModalProps {
   open: boolean;
@@ -58,6 +59,7 @@ export const PhotoFinishModal: React.FC<PhotoFinishModalProps> = ({
   const isJudging = scanProgress < 1;
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop">
       <div className="modal-window" style={{ maxWidth: 720 }}>
         <div className="modal-head">
@@ -136,5 +138,6 @@ export const PhotoFinishModal: React.FC<PhotoFinishModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

@@ -1,4 +1,5 @@
 import React from 'react';
+import { ModalPortal } from './ModalPortal';
 import { SecretaryAvatar, type SecretaryMood } from './SecretaryAvatar';
 
 export interface SecretaryMilestoneEvent {
@@ -113,6 +114,7 @@ export const SecretaryMilestoneModal: React.FC<SecretaryMilestoneModalProps> = (
   if (!event) return null;
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop">
       <div className="modal-window" style={{ maxWidth: 560 }}>
         <div className="modal-head">
@@ -170,5 +172,6 @@ export const SecretaryMilestoneModal: React.FC<SecretaryMilestoneModalProps> = (
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
