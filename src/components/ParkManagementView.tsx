@@ -646,6 +646,26 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
             </div>
           )}
 
+          {/* 勝因インサイト（effectivePower breakdown 上位2要因連動） */}
+          {lastOutcome.winReasonSummary && (
+            <div
+              style={{
+                marginBottom: 10,
+                padding: '8px 12px',
+                background: '#f8f5ed',
+                borderLeft: '4px solid #c8102e',
+                borderTop: '1px solid #d6d0c0',
+                borderRight: '1px solid #d6d0c0',
+                borderBottom: '1px solid #d6d0c0',
+                fontSize: 12.5,
+                fontWeight: 800,
+                color: '#111111',
+              }}
+            >
+              {lastOutcome.winReasonSummary}
+            </div>
+          )}
+
           {/* 今週の開催収支＆経営レポート（1画面で売上・支出・純損益・認定増減・芝傷み変化を明快表示） */}
           {state.lastPL && (
             <div

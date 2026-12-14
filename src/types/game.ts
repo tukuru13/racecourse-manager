@@ -259,6 +259,7 @@ export interface MeetingHistoryItem {
   accreditationAfter: number;
   betPayoutMan: number;
   isRecord?: boolean;
+  winReasonSummary?: string;
 }
 
 export interface HallOfFameHorse {

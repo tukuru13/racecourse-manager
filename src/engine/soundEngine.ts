@@ -1,9 +1,195 @@
-// Web Audio API による合成SE（外部音声ファイル不要・iOS Safari オーディオロック解除対応）
+// Web Audio API ＋ 実録MP3ハイブリッド音声エンジン（public/sfx/*.mp3 自動読込＋404時合成音フォールバック）
 import type { RaceGrade } from '../types/game';
+
+export type SfxKey = 'gate' | 'cheer_swell' | 'cheer_goal' | 'hoofbeats';
+
+const SFX_FILES: Record<SfxKey, string> = {
+  gate: 'sfx/gate.mp3',
+  cheer_swell: 'sfx/cheer_swell.mp3',
+  cheer_goal: 'sfx/cheer_goal.mp3',
+  hoofbeats: 'sfx/hoofbeats.mp3',
+};
 
 let sharedAudioCtx: AudioContext | null = null;
 let sharedMasterBus: AudioNode | null = null;
 let iosAudioUnlocked = false;
+let sfxPreloadStarted = false;
+
+const sfxBufferCache: Partial<Record<SfxKey, AudioBuffer | null>> = {};
+
+interface ActiveLoopHandle {
+  src: AudioBufferSourceNode;
+  gain: GainNode;
+}
+let activeHoofLoop: ActiveLoopHandle | null = null;
+let activeSwellLoop: ActiveLoopHandle | null = null;
+
+function resolveSfxUrl(relPath: string): string {
+  const base = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
+  return `${base}${relPath}`;
+}
+
+async function preloadAllSfxBuffers(ctx: AudioContext): Promise<void> {
+  if (sfxPreloadStarted) return;
+  sfxPreloadStarted = true;
+
+  const keys = Object.keys(SFX_FILES) as SfxKey[];
+  await Promise.all(
+    keys.map(async (key) => {
+      try {
+        const res = await fetch(resolveSfxUrl(SFX_FILES[key]));
+        if (!res.ok) {
+          sfxBufferCache[key] = null;
+          return;
+        }
+        const arr = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(arr.slice(0));
+        sfxBufferCache[key] = decoded;
+      } catch {
+        // 404 またはデコード不可時は合成音フォールバック（レース進行を止めない）
+        sfxBufferCache[key] = null;
+      }
+    }),
+  );
+}
+
+export function isMp3HoofLoopActive(): boolean {
+  return activeHoofLoop !== null;
+}
+
+function stopLoopImmediately(handle: ActiveLoopHandle | null): void {
+  if (!handle) return;
+  try {
+    handle.src.stop();
+    handle.src.disconnect();
+    handle.gain.disconnect();
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * 発走瞬間：gate.mp3 (gain 0.7) ＋ hoofbeats.mp3 (loop, gain 0.35)
+ */
+export function startRaceAudio(enabled: boolean): void {
+  const ctx = getAudioContext(enabled);
+  if (!ctx) return;
+  const out = getMasterOut(ctx);
+
+  stopLoopImmediately(activeHoofLoop);
+  stopLoopImmediately(activeSwellLoop);
+  activeHoofLoop = null;
+  activeSwellLoop = null;
+
+  const gateBuf = sfxBufferCache.gate;
+  if (gateBuf) {
+    const src = ctx.createBufferSource();
+    src.buffer = gateBuf;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.7, ctx.currentTime);
+    src.connect(g);
+    g.connect(out);
+    src.start(ctx.currentTime);
+  } else {
+    playGateOpenSE(enabled);
+    window.setTimeout(() => playGateStirSE(enabled), 140);
+  }
+
+  const hoofBuf = sfxBufferCache.hoofbeats;
+  if (hoofBuf) {
+    const src = ctx.createBufferSource();
+    src.buffer = hoofBuf;
+    src.loop = true;
+    src.playbackRate.setValueAtTime(1.0, ctx.currentTime);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.35, ctx.currentTime);
+    src.connect(g);
+    g.connect(out);
+    src.start(ctx.currentTime);
+    activeHoofLoop = { src, gain: g };
+  }
+}
+
+/**
+ * 残り600m通過：cheer_swell.mp3 を 1.5秒かけて gain 0.0 → 0.45 へフェードイン
+ */
+export function trigger600mCheerSwell(enabled: boolean): void {
+  const ctx = getAudioContext(enabled);
+  if (!ctx) return;
+  const out = getMasterOut(ctx);
+
+  const swellBuf = sfxBufferCache.cheer_swell;
+  if (swellBuf) {
+    stopLoopImmediately(activeSwellLoop);
+    const src = ctx.createBufferSource();
+    src.buffer = swellBuf;
+    src.loop = true;
+    const g = ctx.createGain();
+    const now = ctx.currentTime;
+    g.gain.setValueAtTime(0.0, now);
+    g.gain.linearRampToValueAtTime(0.45, now + 1.5);
+    src.connect(g);
+    g.connect(out);
+    src.start(now);
+    activeSwellLoop = { src, gain: g };
+  } else {
+    playCornerRumbleSE(enabled);
+  }
+}
+
+/**
+ * 残り200m突入：cheer_goal.mp3 (gain 0.65) 再生 ＋ hoofbeats.mp3 playbackRate → 1.18
+ */
+export function trigger200mFinalCheer(enabled: boolean): void {
+  const ctx = getAudioContext(enabled);
+  if (!ctx) return;
+  const out = getMasterOut(ctx);
+
+  if (activeHoofLoop) {
+    try {
+      activeHoofLoop.src.playbackRate.setTargetAtTime(1.18, ctx.currentTime, 0.15);
+    } catch {
+      // ignore
+    }
+  }
+
+  const goalBuf = sfxBufferCache.cheer_goal;
+  if (goalBuf) {
+    const src = ctx.createBufferSource();
+    src.buffer = goalBuf;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.65, ctx.currentTime);
+    src.connect(g);
+    g.connect(out);
+    src.start(ctx.currentTime);
+  } else {
+    playFinal200RoarSE(enabled);
+  }
+}
+
+/**
+ * ゴール確定後：1.5秒かけて全ループ音を gain 0.0 へフェードアウト
+ */
+export function fadeOutRaceAudio(): void {
+  if (!sharedAudioCtx) return;
+  const now = sharedAudioCtx.currentTime;
+  const loops = [activeHoofLoop, activeSwellLoop];
+  activeHoofLoop = null;
+  activeSwellLoop = null;
+
+  loops.forEach((handle) => {
+    if (!handle) return;
+    try {
+      const curVal = Math.max(0.001, handle.gain.gain.value);
+      handle.gain.gain.cancelScheduledValues(now);
+      handle.gain.gain.setValueAtTime(curVal, now);
+      handle.gain.gain.linearRampToValueAtTime(0.0, now + 1.5);
+      handle.src.stop(now + 1.55);
+    } catch {
+      stopLoopImmediately(handle);
+    }
+  });
+}
 
 function ensureAudioNodes(enabled: boolean): { ctx: AudioContext; out: AudioNode } | null {
   if (!enabled || typeof window === 'undefined') return null;
@@ -57,6 +243,8 @@ export function unlockAudioContext(enabled: boolean): void {
   if (ctx.state === 'suspended') {
     ctx.resume().catch(() => {});
   }
+  // 初回ユーザー操作時に4種のMP3をバックグラウンドでfetch＆デコードキャッシュ
+  void preloadAllSfxBuffers(ctx);
   if (!iosAudioUnlocked) {
     try {
       const silentBuf = ctx.createBuffer(1, 1, 22050);

@@ -319,7 +319,7 @@ export function createNewGameState(
     meetingCount: 0,
     timeSlot: 'morning',
     weather,
-    cash: 4500,
+    cash: 5000,
     wallet: 300,
     ownerBridgeDebt: 0,
     repayPerMeeting: 0,
@@ -342,7 +342,7 @@ export function createNewGameState(
     meetingSettledThisWeek: false,
     npcs,
     lastPL: null,
-    cashHistory: [4500],
+    cashHistory: [5000],
     history: [],
     hallOfFame: {},
     courseRecords: {},
@@ -418,6 +418,7 @@ export interface MeetingSettlementOutcome {
   isNewRecord: boolean;
   accreditationDelta: number;
   wearDelta: number;
+  winReasonSummary: string;
 }
 
 /**
@@ -565,6 +566,7 @@ export function settleCompletedLiveSession(
     accreditationAfter: nextAccreditation.total,
     betPayoutMan,
     isRecord: isNewRecord,
+    winReasonSummary: completedSession.winReasonSummary,
   };
 
   // 重賞の歴代覇者＆2着馬を記録（翌年の連覇・因縁再戦ドラマ用）
@@ -676,6 +678,7 @@ export function settleCompletedLiveSession(
     isNewRecord,
     accreditationDelta: nextAccreditation.total - state.accreditation.total,
     wearDelta: nextTurf.wear - state.turf.wear,
+    winReasonSummary: completedSession.winReasonSummary,
   };
 }
 

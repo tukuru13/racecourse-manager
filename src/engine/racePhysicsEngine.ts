@@ -4,6 +4,18 @@ import type { CourseConfig, GameState, RaceEntry, TurfState, WeatherType } from 
 
 export type PaceCategory = 'スロー' | 'ミドル' | 'ハイ';
 
+export interface RunnerPowerBreakdown {
+  baseRating: number; // 50..95
+  biasDelta: number;
+  conditionDelta: number;
+  distanceDelta: number;
+  randomDelta: number; // 三角分布 -4.5..+4.5
+  effectivePower: number;
+  biasLabel: string;
+  conditionLabel: '絶好調' | '好調' | '平行' | '不調';
+  distanceMark: '◎' | '○' | '△';
+}
+
 export interface LiveRunner {
   entry: RaceEntry;
   progress: number; // 0..100 (0=Start, 100=Goal Wire)
@@ -14,6 +26,7 @@ export interface LiveRunner {
   gateBreak: number;
   dayTalent: number;
   spurtPower: number;
+  breakdown: RunnerPowerBreakdown;
   spurting: boolean;
   finished: boolean;
   finishTickExact: number;
@@ -35,6 +48,7 @@ export interface LiveRaceSession {
   isPhotoFinish: boolean;
   margin12Sec: number;
   margin12Label: string;
+  winReasonSummary: string;
 }
 
 export function formatMarginFromSec(diffSec: number): string {
@@ -52,18 +66,109 @@ export function formatMarginFromSec(diffSec: number): string {
   return '5馬身';
 }
 
+function buildWinReasonSummary(winner: LiveRunner, meanBaseRating: number): string {
+  const b = winner.breakdown;
+  const isUpset = winner.entry.winOdds >= 10;
+
+  // 指定優先パターン1：距離適性◎＋単勝10倍以上の波乱
+  if (b.distanceDelta >= 6 && isUpset) {
+    return `【波乱の勝因】距離適性◎を味方に人気薄（単勝${winner.entry.winOdds.toFixed(1)}倍）から激走！`;
+  }
+  // 指定優先パターン2：トラックバイアス＋調子が完璧に噛み合った勝利
+  if (b.biasDelta >= 4 && b.conditionDelta >= 3) {
+    return `【勝因】${b.biasLabel}の馬場傾向と${b.conditionLabel}の仕上がりが完璧に噛み合った勝利！`;
+  }
+
+  // 正の寄与が大きい上位2要因を抽出して動的生成
+  const factors: { score: number; text: string }[] = [
+    { score: b.biasDelta, text: `${b.biasLabel}の馬場傾向（+${b.biasDelta.toFixed(1)}）` },
+    { score: b.conditionDelta, text: `${b.conditionLabel}の仕上がり（+${b.conditionDelta.toFixed(1)}）` },
+    { score: b.distanceDelta, text: `距離適性${b.distanceMark}（+${b.distanceDelta.toFixed(1)}）` },
+    { score: Math.max(0, b.baseRating - meanBaseRating), text: `格上の基礎能力（基準${b.baseRating.toFixed(0)}）` },
+    { score: b.randomDelta, text: `絶好の展開の利（+${b.randomDelta.toFixed(1)}）` },
+  ]
+    .filter((f) => f.score > 0.5)
+    .sort((a, b2) => b2.score - a.score);
+
+  if (factors.length >= 2) {
+    return `${isUpset ? '【波乱の勝因】' : '【勝因】'}${factors[0].text}と${factors[1].text}が決め手となり押し切った！`;
+  }
+  if (factors.length === 1) {
+    return `${isUpset ? '【波乱の勝因】' : '【勝因】'}${factors[0].text}を最大限に活かして勝ち切った！`;
+  }
+  return `【勝因】終始ロスのない立ち回りで混戦を制した！`;
+}
+
 export function createLiveRaceSession(state: GameState, program: ActiveMeetingProgram): LiveRaceSession {
   const frontCount = state.currentField.filter((e) => e.style === '逃げ').length;
   const r = Math.random();
   const pace: PaceCategory =
     frontCount >= 3 ? (r < 0.55 ? 'ハイ' : 'ミドル') : frontCount <= 1 ? (r < 0.55 ? 'スロー' : 'ミドル') : (['スロー', 'ミドル', 'ハイ'] as const)[Math.floor(r * 3)];
 
+  const todayBias = computeTodayTrackBias(state.course, state.turf, program.surface);
+
+  // タフ戦用のスタミナ/パワー上位3頭・スタミナ下位3頭を算出
+  const byToughDesc = [...state.currentField].sort((a, b) => (b.stamina + b.power) - (a.stamina + a.power));
+  const toughTop3Ids = new Set(byToughDesc.slice(0, 3).map((e) => e.id));
+  const byStamAsc = [...state.currentField].sort((a, b) => a.stamina - b.stamina);
+  const lowStamIds = new Set(byStamAsc.slice(0, 3).map((e) => e.id));
+
   const runners: LiveRunner[] = state.currentField.map((entry, idx) => {
     const initialLane = Math.min(0.85, 0.06 + (idx / Math.max(1, state.currentField.length - 1)) * 0.68);
-    // 適度な波乱と展開連動を生む当日個体差（1番人気が極端に勝ちすぎない確率設計）
-    const gateBreak = (Math.random() - 0.48) * 0.016;
-    const dayTalent = (Math.random() - 0.5) * 0.022;
-    const spurtPower = (Math.random() - 0.45) * 0.024;
+    const surfApt = program.surface === 'dirt' ? entry.dirtApt : entry.turfApt;
+    const baseRating = Math.min(95, Math.max(50, Number((surfApt * 0.55 + entry.speed * 0.25 + entry.stamina * 0.1 + entry.power * 0.1).toFixed(1))));
+
+    // 1. トラックバイアス補正（biasDelta）
+    let biasDelta = 0;
+    if (todayBias.id === 'inner_front') {
+      if (entry.style === '逃げ' || entry.style === '先行') {
+        biasDelta += 4.5;
+        if (entry.waku <= 3) biasDelta += 3.0;
+      } else if (entry.style === '追込' && entry.waku >= 6) {
+        biasDelta -= 3.5;
+      }
+    } else if (todayBias.id === 'outer_closer') {
+      if (entry.style === '差し' || entry.style === '追込') {
+        biasDelta += 4.5;
+        if (entry.waku >= 6) biasDelta += 3.0;
+      } else if (entry.style === '逃げ' && entry.waku <= 2) {
+        biasDelta -= 3.5;
+      }
+    } else if (todayBias.id === 'tough_stamina') {
+      if (toughTop3Ids.has(entry.id)) biasDelta += 5.0;
+      else if (lowStamIds.has(entry.id)) biasDelta -= 3.0;
+    }
+
+    // 2. 調子補正（conditionDelta）
+    const conditionDelta =
+      entry.dailyForm === 2 ? 6.5 : entry.dailyForm === 1 ? 3.0 : entry.dailyForm === 0 ? 0 : -5.5;
+    const conditionLabel: '絶好調' | '好調' | '平行' | '不調' =
+      entry.dailyForm === 2 ? '絶好調' : entry.dailyForm === 1 ? '好調' : entry.dailyForm === 0 ? '平行' : '不調';
+
+    // 3. 距離適性補正（distanceDelta）
+    const distDiff = Math.abs(entry.bestDistance - program.distance);
+    const distanceMark: '◎' | '○' | '△' = distDiff <= 200 ? '◎' : distDiff <= 400 ? '○' : '△';
+    const distanceDelta = distanceMark === '◎' ? 6.0 : distanceMark === '○' ? 2.0 : -5.5;
+
+    // 4. ランダム展開ブレ（三角分布 -4.5〜+4.5）
+    const randomDelta = Number((((Math.random() + Math.random()) / 2 - 0.5) * 9.0).toFixed(2));
+
+    const effectivePower = Number((baseRating + biasDelta + conditionDelta + distanceDelta + randomDelta).toFixed(2));
+    const breakdown: RunnerPowerBreakdown = {
+      baseRating,
+      biasDelta,
+      conditionDelta,
+      distanceDelta,
+      randomDelta,
+      effectivePower,
+      biasLabel: todayBias.label,
+      conditionLabel,
+      distanceMark,
+    };
+
+    const gateBreak = (Math.random() - 0.5) * 0.01;
+    const dayTalent = 0;
+    const spurtPower = 0;
 
     return {
       entry,
@@ -75,6 +180,7 @@ export function createLiveRaceSession(state: GameState, program: ActiveMeetingPr
       gateBreak,
       dayTalent,
       spurtPower,
+      breakdown,
       spurting: false,
       finished: false,
       finishTickExact: 0,
@@ -106,6 +212,7 @@ export function createLiveRaceSession(state: GameState, program: ActiveMeetingPr
     isPhotoFinish: false,
     margin12Sec: 0,
     margin12Label: '',
+    winReasonSummary: '',
   };
 }
 
@@ -155,6 +262,9 @@ function settleRemainingRunners(session: LiveRaceSession): void {
   session.margin12Label = formatMarginFromSec(diff12);
   // 1着・2着がハナ〜クビ差（0.098秒未満）の接戦時にスリット写真判定発動！
   session.isPhotoFinish = diff12 < 0.098;
+  const meanBase =
+    ordered.reduce((s, r) => s + r.breakdown.baseRating, 0) / Math.max(1, ordered.length);
+  session.winReasonSummary = buildWinReasonSummary(ordered[0], meanBase);
   session.completed = true;
   session.cameraPhaseLabel = session.isPhotoFinish ? 'PHOTO // 写真判定！' : 'ゴール入線・確定';
   session.commentary = session.isPhotoFinish
@@ -211,10 +321,11 @@ export function stepLiveRaceTick(session: LiveRaceSession): LiveRaceSession {
             ? 0.148
             : 0.104;
 
-    // 基礎能力＆適距離・当日調子
-    const surfApt = session.program.surface === 'dirt' ? e.dirtApt : e.turfApt;
-    const distPenalty = Math.min(11, Math.abs(e.bestDistance - session.program.distance) / 165);
-    const abilityMod = (surfApt - distPenalty - 78) * 0.0012 + e.dailyForm * 0.0038;
+    // 明示的な実効能力スコア（effectivePower）を最終直線〜ゴール着順へ直結させる
+    const meanEff =
+      session.runners.reduce((s, x) => s + x.breakdown.effectivePower, 0) / Math.max(1, session.runners.length);
+    const powerEdge = r.breakdown.effectivePower - meanEff;
+    const abilityMod = powerEdge * (p >= straightEntryProg ? 0.0022 : 0.0005);
 
     // 区間別の脚質＆進路取り（内ラチ粘り vs 外持ち出し差し）
     let styleMult = 1.0;

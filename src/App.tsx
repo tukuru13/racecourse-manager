@@ -54,15 +54,16 @@ import {
   settleCompletedLiveSession,
 } from './engine/simulationEngine';
 import {
+  fadeOutRaceAudio,
+  isMp3HoofLoopActive,
   playBetHitSE,
-  playCornerRumbleSE,
   playFanfareSE,
-  playFinal200RoarSE,
-  playGateOpenSE,
-  playGateStirSE,
   playGoalCheerSE,
   playHoofBeatSE,
   playSlitShutterSE,
+  startRaceAudio,
+  trigger200mFinalCheer,
+  trigger600mCheerSwell,
   unlockAudioContext,
 } from './engine/soundEngine';
 import {
@@ -292,6 +293,7 @@ export const App: React.FC = () => {
       playSlitShutterSE(soundOn);
       setPhotoModal({ open: true, animate: true });
     }
+    fadeOutRaceAudio();
     playGoalCheerSE(soundOn);
     if (outcome.betPayoutMan > 0) {
       window.setTimeout(() => playBetHitSE(soundOn), 340);
@@ -329,16 +331,23 @@ export const App: React.FC = () => {
         if (!next.completed) {
           const prevLeadProg = Math.max(...prev.runners.map((r) => r.progress));
           const leadProg = Math.max(...next.runners.map((r) => r.progress));
-          const last200Prog = Math.max(80, Math.min(91, 100 - (200 / next.program.distance) * 100));
-          if (prevLeadProg < 56 && leadProg >= 56) {
-            playCornerRumbleSE(stateRef.current.soundEnabled);
+          const dist = next.program.distance;
+          const prevRemainM = ((100 - prevLeadProg) / 100) * dist;
+          const curRemainM = ((100 - leadProg) / 100) * dist;
+          // 残り600m通過：cheer_swell.mp3 を1.5秒かけて 0.0→0.45 へフェードイン
+          if (prevRemainM > 600 && curRemainM <= 600) {
+            trigger600mCheerSwell(stateRef.current.soundEnabled);
           }
-          if (prevLeadProg < last200Prog && leadProg >= last200Prog) {
-            playFinal200RoarSE(stateRef.current.soundEnabled);
+          // 残り200m突入：cheer_goal.mp3 (gain 0.65) ＋ hoofbeats playbackRate 1.18
+          if (prevRemainM > 200 && curRemainM <= 200) {
+            trigger200mFinalCheer(stateRef.current.soundEnabled);
           }
-          const hoofStride = leadProg >= last200Prog ? 5 : 8;
-          if (next.tick % hoofStride === 0) {
-            playHoofBeatSE(stateRef.current.soundEnabled, leadProg >= last200Prog);
+          // MP3蹄音ループ未配置時のみWeb Audio合成蹄音へフォールバック
+          if (!isMp3HoofLoopActive()) {
+            const hoofStride = curRemainM <= 200 ? 5 : 8;
+            if (next.tick % hoofStride === 0) {
+              playHoofBeatSE(stateRef.current.soundEnabled, curRemainM <= 200);
+            }
           }
         }
         return next;
@@ -348,12 +357,20 @@ export const App: React.FC = () => {
     return () => window.clearInterval(interval);
   }, [liveSession]);
 
+  // 初回ユーザー操作（pointerdown）で AudioContext 解除＆MP3プリロードを確実に実行
+  useEffect(() => {
+    const onFirstPointer = () => {
+      unlockAudioContext(stateRef.current.soundEnabled);
+    };
+    window.addEventListener('pointerdown', onFirstPointer, { once: true, passive: true });
+    return () => window.removeEventListener('pointerdown', onFirstPointer);
+  }, []);
+
   const launchLiveRaceNow = () => {
     const curState = stateRef.current;
     const curProg = getActiveMeetingProgram(curState);
     if (!curProg.isScheduledMeeting || curState.meetingSettledThisWeek) return;
-    playGateOpenSE(curState.soundEnabled);
-    window.setTimeout(() => playGateStirSE(stateRef.current.soundEnabled), 140);
+    startRaceAudio(curState.soundEnabled);
     const ensuredField =
       curState.currentField.length >= 8 ? curState.currentField : generateFieldEntries(curState, curProg);
     const readyState: GameState = { ...curState, timeSlot: 'afternoon', currentField: ensuredField };
