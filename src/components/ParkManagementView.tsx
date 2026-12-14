@@ -515,22 +515,22 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
                   : '📋 出馬表・オッズ確認 ＆ 進行案内'}
               </div>
               <div style={{ color: '#d1fae5', fontSize: 10.5, marginTop: 2, lineHeight: 1.4 }}>
-                {program.isGraded && program.isScheduledMeeting && !state.meetingSettledThisWeek
-                  ? `オーナー私財で単勝・複勝・馬連・ワイドを購入できます（購入済 ${state.activeTickets.length}点）。発走は下部バーから！`
+                {program.isScheduledMeeting && !state.meetingSettledThisWeek
+                  ? `特別・重賞の全レースでオーナー私財から馬券購入可能（上限¥1,000万・購入済 ${state.activeTickets.length}点）。発走は下部バーから！`
                   : state.accreditation.total < 150
-                    ? `認定150pt到達でGIII重賞とマークシート投票が解禁（現在 ${state.accreditation.total}pt）。発走は下部固定バーから操作します。`
-                    : '平場戦は馬券発売対象外です。下部バーの「🏆 次の重賞日」で重賞週へ進めます。'}
+                    ? `認定150pt到達で初のオリジナルGIII創設が解禁（現在 ${state.accreditation.total}pt）。下部バーから次の開催日へ進めます。`
+                    : '次開催の出馬表や重賞スケジュールを確認し、下部バーから進行できます。'}
               </div>
             </div>
             <button
               type="button"
-              className={`btn ${program.isGraded && !state.meetingSettledThisWeek ? 'btn-brass' : 'btn-turf'}`}
+              className={`btn ${program.isScheduledMeeting && !state.meetingSettledThisWeek ? 'btn-brass' : 'btn-turf'}`}
               style={{ width: '100%', minHeight: 30, padding: '4px 8px', fontSize: 11 }}
               disabled={isRacing}
               onClick={onOpenRaceCardTab}
             >
-              {program.isGraded && !state.meetingSettledThisWeek
-                ? '🎫 マークシート投票へ進む'
+              {program.isScheduledMeeting && !state.meetingSettledThisWeek
+                ? '🎫 出馬表・馬券購入へ進む'
                 : '📋 出馬表・オッズを見る'}
             </button>
           </div>
@@ -617,6 +617,34 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
               </button>
             </div>
           </div>
+
+          {/* 馬券的中時の大型払戻バナー（オーナー私財への入金を明確表示） */}
+          {lastOutcome.betPayoutMan > 0 && (
+            <div
+              style={{
+                marginBottom: 10,
+                padding: '10px 14px',
+                background: 'linear-gradient(90deg, #14532d 0%, #166534 55%, #854d0e 100%)',
+                border: '2px solid #facc15',
+                color: '#ffffff',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
+              }}
+            >
+              <div style={{ fontWeight: 900, fontSize: 14, color: '#fef08a' }}>
+                🎯 馬券的中！払戻金 +{formatManYen(lastOutcome.betPayoutMan)}（オーナー私財へ入金済）
+              </div>
+              <div className="mono" style={{ fontSize: 11.5, color: '#ecfdf5', whiteSpace: 'nowrap' }}>
+                投資 {formatManYen(lastOutcome.totalBetStakeMan)} → 収支{' '}
+                {lastOutcome.betPayoutMan - lastOutcome.totalBetStakeMan >= 0 ? '+' : ''}
+                {formatManYen(lastOutcome.betPayoutMan - lastOutcome.totalBetStakeMan)}
+              </div>
+            </div>
+          )}
 
           {/* 今週の開催収支＆経営レポート（1画面で売上・支出・純損益・認定増減・芝傷み変化を明快表示） */}
           {state.lastPL && (

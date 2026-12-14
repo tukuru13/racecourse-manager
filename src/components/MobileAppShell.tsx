@@ -12,6 +12,7 @@ import {
   getCushionStatusLabel,
   getResodCostMan,
 } from '../engine/turfEngine';
+import { playSoundTestSE } from '../engine/soundEngine';
 import type { ActiveTabId, GameState } from '../types/game';
 import { ModalPortal } from './ModalPortal';
 import { formatManYen } from './PersistentHudAndNav';
@@ -410,6 +411,13 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                     onClick={onToggleSound}
                   >
                     {state.soundEnabled ? '🔊 効果音・ファンファーレ：ON' : '🔇 効果音・ファンファーレ：ミュート中'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-brass"
+                    onClick={() => playSoundTestSE()}
+                  >
+                    🔊 サウンドテスト（ファンファーレ・歓声確認）
                   </button>
                   <button
                     type="button"

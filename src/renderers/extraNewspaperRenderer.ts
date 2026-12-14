@@ -661,9 +661,19 @@ function renderLatestRaceEdition(ctx: CanvasRenderingContext2D, w: number, _h: n
  */
 function renderRecordHofEdition(ctx: CanvasRenderingContext2D, w: number, _h: number, state: GameState) {
   const hofs = Object.values(state.hallOfFame).sort((a, b) => b.g1Wins - a.g1Wins || b.gradedWins - a.gradedWins);
-  const records = Object.values(state.courseRecords).sort((a, b) => a.distance - b.distance);
+  const records = Object.values(state.courseRecords).sort(
+    (a, b) => (b.year * 12 + b.month) - (a.year * 12 + a.month) || a.distance - b.distance,
+  );
+  const latest = state.history[0] ?? null;
   const topHof = hofs[0] ?? null;
-  const topRec = records[0] ?? null;
+
+  // 直近レースがレコード更新だった場合は必ず今回の確定1着馬＆実タイムを最優先表示（別馬・別距離の矛盾を完全防止）
+  const latestRecKey = latest ? `${latest.surface}_${latest.distance}` : null;
+  const topRec =
+    latest?.isRecord && latestRecKey && state.courseRecords[latestRecKey]
+      ? state.courseRecords[latestRecKey]
+      : records[0] ?? null;
+  const isLatestRecordHero = Boolean(latest?.isRecord && topRec && topRec.holderName === latest.winnerName);
 
   drawNewspaperMasthead(ctx, w, state, '殿堂・記録特集');
   drawVerticalHeadlineStrip(
@@ -672,16 +682,22 @@ function renderRecordHofEdition(ctx: CanvasRenderingContext2D, w: number, _h: nu
     104,
     68,
     468,
-    topHof ? `殿堂顕彰${topHof.name.slice(0, 5)}` : '公式記録特報',
+    isLatestRecordHero && latest
+      ? `新記録${latest.winnerName}`
+      : topHof
+        ? `殿堂顕彰${topHof.name}`
+        : latest
+          ? `記録特報${latest.winnerName}`
+          : '公式記録特報',
     'black_yellow',
   );
 
   const contentW = w - 154;
 
-  // 左：深緑×金の重厚な公式顕彰タイポグラフィボード（チープ図形一切なし）
+  // 左：深緑×金の重厚な公式顕彰タイポグラフィボード
   const bx = 34;
   const by = 108;
-  const bw = 530;
+  const bw = 510;
   const bh = 462;
 
   ctx.fillStyle = '#0a2215';
@@ -695,19 +711,30 @@ function renderRecordHofEdition(ctx: CanvasRenderingContext2D, w: number, _h: nu
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fde68a';
   ctx.font = '900 13px "JetBrains Mono", monospace';
-  ctx.fillText('OFFICIAL HALL OF FAME & TRACK RECORD PLAQUE', bx + bw / 2, by + 48);
+  ctx.fillText(
+    isLatestRecordHero ? 'OFFICIAL NEW COURSE RECORD PLAQUE' : 'OFFICIAL HALL OF FAME & TRACK RECORD PLAQUE',
+    bx + bw / 2,
+    by + 48,
+  );
 
-  // 水平金罫線
   ctx.strokeStyle = '#c49d40';
   ctx.beginPath();
   ctx.moveTo(bx + 44, by + 62);
   ctx.lineTo(bx + bw - 44, by + 62);
   ctx.stroke();
 
-  // 特大タイポグラフィ：レコードタイム or 殿堂称号
+  // 特大タイポグラフィ：最新更新レコードタイム（または最新レコード）
   ctx.fillStyle = '#facc15';
   ctx.font = '900 66px "JetBrains Mono", monospace';
-  ctx.fillText(topRec ? formatFinishClock(topRec.timeSec) : `${state.accreditation.total}pt`, bx + bw / 2, by + 150);
+  ctx.fillText(
+    isLatestRecordHero && latest
+      ? formatFinishClock(latest.winTimeSec)
+      : topRec
+        ? formatFinishClock(topRec.timeSec)
+        : `${state.accreditation.total}pt`,
+    bx + bw / 2,
+    by + 150,
+  );
 
   ctx.fillStyle = '#a7f3d0';
   ctx.font = 'bold 14px "Noto Sans JP", sans-serif';
@@ -719,48 +746,195 @@ function renderRecordHofEdition(ctx: CanvasRenderingContext2D, w: number, _h: nu
     by + 184,
   );
 
-  // 主役馬名（特大白抜き明朝/ゴシック）
+  // 主役馬名（レコード更新時は必ず今回の勝ち馬名）
+  const heroHorseName = isLatestRecordHero && latest
+    ? latest.winnerName
+    : topHof
+      ? topHof.name
+      : topRec
+        ? topRec.holderName
+        : latest?.winnerName ?? '初代レジェンド誕生待ち';
+
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 38px "Noto Sans JP", "BIZ UDPGothic", sans-serif';
-  ctx.fillText(topHof ? topHof.name : topRec ? topRec.holderName : '初代レジェンド誕生待ち', bx + bw / 2, by + 264, bw - 60);
+  ctx.font = '900 36px "Noto Sans JP", "BIZ UDPGothic", sans-serif';
+  ctx.fillText(heroHorseName, bx + bw / 2, by + 264, bw - 60);
 
   // 称号リボン帯
   ctx.fillStyle = '#991b1b';
-  ctx.fillRect(bx + 54, by + 286, bw - 108, 38);
+  ctx.fillRect(bx + 46, by + 286, bw - 92, 38);
   ctx.strokeStyle = '#facc15';
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(bx + 54, by + 286, bw - 108, 38);
+  ctx.strokeRect(bx + 46, by + 286, bw - 92, 38);
   ctx.fillStyle = '#fef08a';
-  ctx.font = '900 17px "Noto Sans JP", sans-serif';
+  ctx.font = '900 16px "Noto Sans JP", sans-serif';
   ctx.fillText(
-    topHof ? `顕彰称号「${topHof.title}」` : 'GI制覇・レコード更新で公式刻印',
+    isLatestRecordHero && latest
+      ? `★ ${latest.gradeLabel} ${latest.raceName} 新レコード樹立！`
+      : topHof
+        ? `顕彰称号「${topHof.title}」`
+        : 'GI制覇・レコード更新で公式刻印',
     bx + bw / 2,
     by + 311,
+    bw - 104,
   );
 
-  // 戦績サマリ
   ctx.fillStyle = '#e5e7eb';
-  ctx.font = 'bold 14px "JetBrains Mono", "Noto Sans JP", sans-serif';
+  ctx.font = 'bold 13.5px "JetBrains Mono", "Noto Sans JP", sans-serif';
   ctx.fillText(
-    topHof
-      ? `通算 GI ${topHof.g1Wins}勝 ／ 重賞 ${topHof.gradedWins}勝 ／ 代表勝鞍：${topHof.majorRaceWon}`
-      : `現在の殿堂馬：${hofs.length}頭 ／ コースレコード：${records.length}件`,
+    isLatestRecordHero && latest
+      ? `単勝 ${latest.winnerOdds.toFixed(1)}倍（${latest.winnerPop}人気） ／ 馬場:${latest.going} ／ 来場 ${latest.attendance.toLocaleString()}人`
+      : topHof
+        ? `通算 GI ${topHof.g1Wins}勝 ／ 重賞 ${topHof.gradedWins}勝 ／ 代表勝鞍：${topHof.majorRaceWon}`
+        : `現在の殿堂馬：${hofs.length}頭 ／ コースレコード：${records.length}件`,
     bx + bw / 2,
     by + 368,
-    bw - 56,
+    bw - 52,
   );
   ctx.fillStyle = '#9ca3af';
   ctx.font = '12px "Noto Sans JP", sans-serif';
   ctx.fillText(`${state.trackName} 競馬史料室・公式認定記録`, bx + bw / 2, by + 428);
 
-  // 右：新聞記事風の殿堂馬＆公式レコード一覧表
-  const rx = 582;
-  const rw = contentW - 548;
+  // 右：新聞紙面密度100%の特集エリア（記録が少ない時期は優勝馬大型見出し帯＋1〜3着表＋2段新聞記事＋馬場データ）
+  const rx = 562;
+  const rw = contentW - 528;
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(rx, by, rw, bh);
   ctx.strokeStyle = '#141414';
   ctx.lineWidth = 2;
   ctx.strokeRect(rx, by, rw, bh);
+
+  const sparseMode = hofs.length === 0 || records.length < 4;
+
+  if (sparseMode && latest) {
+    // 1. 優勝馬の勝負服カラー大型見出し帯
+    const silkCol = WAKU_COLORS[latest.winnerWaku] ?? '#14532d';
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(rx, by, rw, 74);
+    ctx.fillStyle = silkCol;
+    ctx.fillRect(rx + 8, by + 8, 12, 58);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#facc15';
+    ctx.font = '900 11.5px "JetBrains Mono", "Noto Sans JP", sans-serif';
+    ctx.fillText(
+      `■ ${latest.year}年${latest.month}月${latest.week}週 ${latest.gradeLabel} ${latest.raceName} 特報`,
+      rx + 28,
+      by + 25,
+      rw - 38,
+    );
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 26px "Noto Sans JP", sans-serif';
+    ctx.fillText(`${latest.winnerName} 圧巻の時計！`, rx + 28, by + 58, rw - 38);
+
+    // 2. 1〜3着新聞風成績表
+    let cy = by + 98;
+    ctx.fillStyle = '#b91c1c';
+    ctx.font = '900 13px "Noto Sans JP", sans-serif';
+    ctx.fillText('【確定 1〜3着成績】', rx + 14, cy);
+    cy += 22;
+
+    const top3Rows = [
+      { pos: '1着', waku: latest.winnerWaku, name: latest.winnerName, note: formatFinishClock(latest.winTimeSec), col: '#b91c1c' },
+      { pos: '2着', waku: latest.secondWaku ?? 2, name: latest.secondName ?? '2着馬', note: latest.margin12Label ?? '1馬身', col: '#1e293b' },
+      { pos: '3着', waku: latest.thirdWaku ?? 3, name: latest.thirdName ?? '3着馬', note: '好追走', col: '#475569' },
+    ];
+    top3Rows.forEach((row) => {
+      const wc = WAKU_COLORS[row.waku] ?? '#ffffff';
+      ctx.fillStyle = '#f8f5ed';
+      ctx.fillRect(rx + 12, cy - 14, rw - 24, 24);
+      ctx.strokeStyle = '#d6d0c0';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rx + 12, cy - 14, rw - 24, 24);
+
+      ctx.fillStyle = row.col;
+      ctx.font = '900 13px "Noto Sans JP", sans-serif';
+      ctx.fillText(row.pos, rx + 18, cy + 2);
+
+      ctx.fillStyle = wc;
+      ctx.fillRect(rx + 50, cy - 11, 18, 18);
+      ctx.strokeStyle = '#111';
+      ctx.strokeRect(rx + 50, cy - 11, 18, 18);
+      ctx.fillStyle = row.waku === 1 || row.waku === 5 ? '#111' : '#fff';
+      ctx.font = '900 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(row.waku), rx + 59, cy + 2);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#111111';
+      ctx.font = '900 13.5px "Noto Sans JP", sans-serif';
+      ctx.fillText(row.name, rx + 76, cy + 2, rw - 175);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = row.col;
+      ctx.font = '900 12.5px "JetBrains Mono", "Noto Sans JP", sans-serif';
+      ctx.fillText(row.note, rx + rw - 18, cy + 2);
+      ctx.textAlign = 'left';
+      cy += 28;
+    });
+
+    // 3. レース展開の2段新聞記事
+    cy += 8;
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(rx + 12, cy - 8);
+    ctx.lineTo(rx + rw - 12, cy - 8);
+    ctx.stroke();
+
+    const colW = (rw - 36) / 2;
+    const leftLines = [
+      `【展開詳報】${latest.surface === 'dirt' ? 'ダート' : '芝'}${latest.distance}mの高速決着。`,
+      `${latest.winnerName}は直線で力強く抜け出し、`,
+      `${formatFinishClock(latest.winTimeSec)}の好時計で押し切った。`,
+      `単勝${latest.winnerOdds.toFixed(1)}倍の支持に応える堂々の勝利。`,
+    ];
+    const rightLines = [
+      `スタンドには${latest.attendance.toLocaleString()}人が詰めかけ、`,
+      `ゴール前は大歓声に包まれた。`,
+      `現在の公式レコード登録は全${records.length}距離。`,
+      `今後の重賞戦線へ向け期待が高まる。`,
+    ];
+    ctx.fillStyle = '#1c1917';
+    ctx.font = '12px "Noto Sans JP", sans-serif';
+    leftLines.forEach((ln, idx) => ctx.fillText(ln, rx + 14, cy + 12 + idx * 20, colW));
+    rightLines.forEach((ln, idx) => ctx.fillText(ln, rx + 24 + colW, cy + 12 + idx * 20, colW));
+
+    // 4. 下部：距離別レコード＆当日馬場データ帯
+    const footY = by + bh - 122;
+    ctx.fillStyle = '#f6f2e7';
+    ctx.fillRect(rx + 12, footY, rw - 24, 110);
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(rx + 12, footY, rw - 24, 110);
+
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(rx + 12, footY, rw - 24, 24);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = '900 12px "Noto Sans JP", sans-serif';
+    ctx.fillText(`■ 距離別公式レコード（${records.length}件） ＆ 当日馬場データ`, rx + 20, footY + 16);
+
+    let ry = footY + 42;
+    records.slice(0, 2).forEach((rec) => {
+      ctx.fillStyle = '#111111';
+      ctx.font = 'bold 12px "JetBrains Mono", "Noto Sans JP", sans-serif';
+      ctx.fillText(`${rec.surface === 'dirt' ? 'ダ' : '芝'}${rec.distance}m  ${rec.holderName}`, rx + 20, ry, rw - 130);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#c81414';
+      ctx.font = '900 13px "JetBrains Mono", monospace';
+      ctx.fillText(formatFinishClock(rec.timeSec), rx + rw - 20, ry);
+      ctx.textAlign = 'left';
+      ry += 22;
+    });
+
+    ctx.fillStyle = '#14532d';
+    ctx.font = 'bold 11.5px "JetBrains Mono", "Noto Sans JP", sans-serif';
+    ctx.fillText(
+      `馬場：${state.turf.going}・${state.turf.railCourse}コース ／ CV ${state.turf.cushionValue} ／ 傷み ${state.turf.wear}% ／ 直線${state.course.straightLength}m`,
+      rx + 20,
+      footY + 98,
+      rw - 40,
+    );
+    return;
+  }
 
   ctx.fillStyle = '#141414';
   ctx.fillRect(rx, by, rw, 32);
@@ -810,7 +984,6 @@ function renderRecordHofEdition(ctx: CanvasRenderingContext2D, w: number, _h: nu
     ctx.fillStyle = '#475569';
     ctx.font = '13px "Noto Sans JP", sans-serif';
     ctx.fillText('レース開催後に距離別の公式記録が刻まれます。', rx + 16, y, rw - 32);
-    y += 28;
   } else {
     records.slice(0, 7).forEach((rec) => {
       ctx.fillStyle = '#111111';
@@ -823,64 +996,6 @@ function renderRecordHofEdition(ctx: CanvasRenderingContext2D, w: number, _h: nu
       ctx.textAlign = 'left';
       y += 25;
     });
-  }
-
-  // 記録が少ない序盤でも右欄が余白にならないよう、最新勝ち馬プロフィール・走破データ＆馬場データを補完
-  if (y < by + bh - 105) {
-    const boxY = Math.max(y + 10, by + bh - 165);
-    const boxH = by + bh - boxY - 12;
-    const latest = state.history[0] ?? null;
-
-    ctx.fillStyle = '#f6f2e7';
-    ctx.fillRect(rx + 12, boxY, rw - 24, boxH);
-    ctx.strokeStyle = '#141414';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(rx + 12, boxY, rw - 24, boxH);
-
-    ctx.fillStyle = '#141414';
-    ctx.fillRect(rx + 12, boxY, rw - 24, 24);
-    ctx.fillStyle = '#fef08a';
-    ctx.font = '900 12px "Noto Sans JP", sans-serif';
-    ctx.fillText('■ 最新レース詳報 ＆ 当日馬場データ', rx + 20, boxY + 16);
-
-    ctx.fillStyle = '#111111';
-    ctx.font = 'bold 12.5px "Noto Sans JP", sans-serif';
-    if (latest) {
-      ctx.fillText(
-        `直近覇者：${latest.winnerName}（${latest.gradeLabel} ${latest.raceName}）`,
-        rx + 20,
-        boxY + 46,
-        rw - 40,
-      );
-      ctx.fillStyle = '#334155';
-      ctx.font = '12px "JetBrains Mono", "Noto Sans JP", sans-serif';
-      ctx.fillText(
-        `走破時計 ${formatFinishClock(latest.winTimeSec)} ／ ${latest.surface === 'dirt' ? 'ダ' : '芝'}${latest.distance}m（${latest.going}） ／ 単勝${latest.winnerOdds.toFixed(1)}倍`,
-        rx + 20,
-        boxY + 68,
-        rw - 40,
-      );
-      ctx.fillText(
-        `2着 ${latest.secondName ?? '—'}（差 ${latest.margin12Label ?? '快勝'}） ／ 来場 ${latest.attendance.toLocaleString()}人`,
-        rx + 20,
-        boxY + 90,
-        rw - 40,
-      );
-    } else {
-      ctx.fillText(`競馬場：${state.trackName}（直線${state.course.straightLength}m）`, rx + 20, boxY + 46, rw - 40);
-      ctx.fillStyle = '#334155';
-      ctx.font = '12px "Noto Sans JP", sans-serif';
-      ctx.fillText('初開催から距離別の公式時計・歴代名馬がここに刻まれます。', rx + 20, boxY + 70, rw - 40);
-    }
-
-    ctx.fillStyle = '#14532d';
-    ctx.font = 'bold 11.5px "JetBrains Mono", "Noto Sans JP", sans-serif';
-    ctx.fillText(
-      `馬場テレメトリ：${state.turf.going}・${state.turf.railCourse}コース ／ クッション値 ${state.turf.cushionValue} ／ 傷み ${state.turf.wear}%`,
-      rx + 20,
-      boxY + boxH - 14,
-      rw - 40,
-    );
   }
 }
 

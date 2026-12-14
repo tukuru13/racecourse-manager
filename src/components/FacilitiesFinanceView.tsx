@@ -129,39 +129,49 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
           <div>
             <h2 className="sheet-title">二層資金システム（法人経営資金 ＆ オーナー私財）</h2>
             <div style={{ fontSize: 11, color: '#4e5a53', marginTop: 2 }}>
-              黒字開催時の役員報酬と重賞馬券的中金が「オーナー私財」に蓄積され、緊急増資・VIP交際・記念碑建設に活用できます。
+              黒字開催時の役員報酬と特別・重賞の馬券的中金が「オーナー私財」に蓄積され、緊急増資・VIP交際・記念碑建設に活用できます。
             </div>
           </div>
-          <span className="mono" style={{ fontSize: 12, fontWeight: 900, color: '#b41e1e' }}>
-            現在の毎開催固定維持費: {formatManYen(fixedTotal)} / 開催
+          <span className="mono" style={{ fontSize: 'clamp(11px, 3vw, 12px)', fontWeight: 900, color: '#b41e1e', whiteSpace: 'nowrap' }}>
+            固定維持費: {formatManYen(fixedTotal)}/開催
           </span>
         </div>
 
         <div className="grid-2">
           <div className="white-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong>1. 競馬場経営資金（法人キャッシュ）</strong>
-              <span className="mono" style={{ fontSize: 16, fontWeight: 900, color: state.cash < 0 ? '#b41e1e' : '#123c27' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <strong style={{ whiteSpace: 'nowrap', fontSize: 'clamp(12px, 3.2vw, 14px)' }}>
+                1. 法人キャッシュ（経営資金）
+              </strong>
+              <span
+                className="mono"
+                style={{
+                  fontSize: 'clamp(14px, 4vw, 17px)',
+                  fontWeight: 900,
+                  color: state.cash < 0 ? '#b41e1e' : '#123c27',
+                  whiteSpace: 'nowrap',
+                }}
+              >
                 {formatManYen(state.cash)}
               </span>
             </div>
 
             <div style={{ fontSize: 11, color: '#475569' }}>
               大物馬主つなぎ融資残債:{' '}
-              <strong className="mono" style={{ color: state.ownerBridgeDebt > 0 ? '#b41e1e' : '#123c27' }}>
+              <strong className="mono" style={{ color: state.ownerBridgeDebt > 0 ? '#b41e1e' : '#123c27', whiteSpace: 'nowrap' }}>
                 {formatManYen(state.ownerBridgeDebt)}
               </strong>
-              {state.ownerBridgeDebt > 0 && `（今後の黒字開催から上限 ${formatManYen(state.repayPerMeeting)} ずつ自動分割返済）`}
+              {state.ownerBridgeDebt > 0 && `（黒字開催から上限 ${formatManYen(state.repayPerMeeting)} ずつ自動返済）`}
             </div>
 
-            {/* 経営財務チャート（開催ごとの黒字緑/赤字赤 収支棒グラフ ＋ 法人キャッシュ残高折れ線 ＋ 目盛り） */}
+            {/* 経営財務チャート（明確な ¥0 基準線から黒字上向き緑・赤字下向き赤の棒グラフ ＋ キャッシュ残高折れ線） */}
             {(() => {
               const cashPts = state.cashHistory.slice(-12);
               const plBars = state.history.slice(0, 12).reverse();
               const W = 320;
-              const H = 108;
+              const H = 122;
               const padL = 46;
-              const padR = 10;
+              const padR = 36;
               const padT = 12;
               const padB = 18;
               const plotW = W - padL - padR;
@@ -173,7 +183,9 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
               const cashY = (v: number) => padT + plotH - ((v - minCash) / cashSpan) * plotH;
 
               const maxAbsPl = Math.max(400, ...plBars.map((b) => Math.abs(b.operatingProfit)));
-              const zeroPlY = padT + plotH * 0.62;
+              const zeroPlY = padT + plotH * 0.56;
+              const maxBarUp = zeroPlY - padT - 4;
+              const maxBarDown = padT + plotH - zeroPlY - 4;
 
               const linePoints =
                 cashPts.length >= 2
@@ -199,51 +211,66 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
                       marginBottom: 4,
                     }}
                   >
-                    <strong style={{ color: '#fde68a' }}>📊 経営財務チャート（直近{Math.max(cashPts.length, plBars.length)}回）</strong>
-                    <span>
-                      <span style={{ color: '#4ade80' }}>■黒字</span>{' '}
-                      <span style={{ color: '#f87171' }}>■赤字</span>{' '}
-                      <span style={{ color: '#facc15' }}>━キャッシュ残高</span>
+                    <strong style={{ color: '#fde68a', whiteSpace: 'nowrap' }}>
+                      📊 経営財務チャート（直近{Math.max(cashPts.length, plBars.length)}回）
+                    </strong>
+                    <span style={{ whiteSpace: 'nowrap' }}>
+                      <span style={{ color: '#4ade80' }}>▲黒字</span>{' '}
+                      <span style={{ color: '#f87171' }}>▼赤字</span>{' '}
+                      <span style={{ color: '#facc15' }}>━残高</span>
                     </span>
                   </div>
-                  <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 104, display: 'block' }}>
-                    {/* 横目盛り線とラベル */}
-                    {[maxCash, Math.round((maxCash + minCash) / 2), 0].map((tickVal, idx) => {
+                  <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 116, display: 'block' }}>
+                    {/* 左軸：キャッシュ残高目盛り */}
+                    {[maxCash, Math.round((maxCash + minCash) / 2)].map((tickVal, idx) => {
                       const ty = cashY(tickVal);
                       return (
                         <g key={idx}>
-                          <line
-                            x1={padL}
-                            y1={ty}
-                            x2={W - padR}
-                            y2={ty}
-                            stroke={tickVal === 0 ? '#ef4444' : '#1f3b2c'}
-                            strokeDasharray={tickVal === 0 ? '3 3' : undefined}
-                            strokeWidth="1"
-                          />
+                          <line x1={padL} y1={ty} x2={W - padR} y2={ty} stroke="#1a3426" strokeWidth="1" />
                           <text
                             x={padL - 4}
                             y={ty + 3}
                             textAnchor="end"
                             fill="#94a3b8"
-                            fontSize="8"
+                            fontSize="7.5"
                             fontFamily="JetBrains Mono, monospace"
                           >
-                            {tickVal >= 10000
-                              ? `${(tickVal / 10000).toFixed(1)}億`
-                              : `${tickVal}万`}
+                            {tickVal >= 10000 ? `${(tickVal / 10000).toFixed(1)}億` : `${tickVal}万`}
                           </text>
                         </g>
                       );
                     })}
 
-                    {/* 開催ごとの黒字(緑)/赤字(赤) 収支棒グラフ */}
+                    {/* 収支棒グラフの明確な ¥0 基準線（上向き＝黒字、下向き＝赤字） */}
+                    <line
+                      x1={padL}
+                      y1={zeroPlY}
+                      x2={W - padR}
+                      y2={zeroPlY}
+                      stroke="#94a3b8"
+                      strokeDasharray="3 2"
+                      strokeWidth="1.2"
+                    />
+                    <text
+                      x={W - padR + 4}
+                      y={zeroPlY + 3}
+                      textAnchor="start"
+                      fill="#cbd5e1"
+                      fontSize="7.5"
+                      fontWeight="bold"
+                      fontFamily="JetBrains Mono, monospace"
+                    >
+                      損益¥0
+                    </text>
+
+                    {/* 開催ごとの黒字(上向き緑)/赤字(下向き赤) 収支棒グラフ（必ず ¥0 基準線から生える） */}
                     {plBars.map((item, i) => {
                       const slotW = plotW / Math.max(1, plBars.length);
                       const bw = Math.max(5, Math.min(14, slotW - 4));
                       const bx = padL + i * slotW + (slotW - bw) / 2;
-                      const bh = Math.max(2, (Math.abs(item.operatingProfit) / maxAbsPl) * (plotH * 0.42));
                       const isPos = item.operatingProfit >= 0;
+                      const ratio = Math.min(1, Math.abs(item.operatingProfit) / maxAbsPl);
+                      const bh = Math.max(3, ratio * (isPos ? maxBarUp : maxBarDown));
                       return (
                         <g key={item.id}>
                           <rect
@@ -251,7 +278,7 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
                             y={isPos ? zeroPlY - bh : zeroPlY}
                             width={bw}
                             height={bh}
-                            fill={isPos ? 'rgba(74, 222, 128, 0.58)' : 'rgba(248, 113, 113, 0.68)'}
+                            fill={isPos ? 'rgba(74, 222, 128, 0.72)' : 'rgba(248, 113, 113, 0.78)'}
                           />
                           <text
                             x={bx + bw / 2}
@@ -328,9 +355,19 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
           </div>
 
           <div className="white-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong>2. オーナー私財（役員報酬設定）</strong>
-              <span className="mono" style={{ fontSize: 16, fontWeight: 900, color: '#1e3a8a' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <strong style={{ whiteSpace: 'nowrap', fontSize: 'clamp(12px, 3.2vw, 14px)' }}>
+                2. オーナー私財（役員報酬設定）
+              </strong>
+              <span
+                className="mono"
+                style={{
+                  fontSize: 'clamp(14px, 4vw, 17px)',
+                  fontWeight: 900,
+                  color: '#1e3a8a',
+                  whiteSpace: 'nowrap',
+                }}
+              >
                 {formatManYen(state.wallet)}
               </span>
             </div>
@@ -662,7 +699,7 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
               </tr>
               <tr>
                 <td>放映権・スポンサー協賛金</td>
-                <td className="mono" style={{ textAlign: 'right', color: '#15803d', fontWeight: 700 }}>
+                <td className="mono" style={{ textAlign: 'right', color: '#15803d', fontWeight: 700, whiteSpace: 'nowrap' }}>
                   +{formatManYen(pl.revenue.mediaAndSponsor + pl.revenue.altGiBonus)}
                 </td>
               </tr>
@@ -670,25 +707,25 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
                 <td style={{ color: '#0f766e', fontSize: 11 }}>
                   （参考）JRA開催交付金・賞金補助（総賞金の65%拠出）
                 </td>
-                <td className="mono" style={{ textAlign: 'right', color: '#0f766e', fontWeight: 700, fontSize: 11 }}>
+                <td className="mono" style={{ textAlign: 'right', color: '#0f766e', fontWeight: 700, fontSize: 11, whiteSpace: 'nowrap' }}>
                   +{formatManYen(pl.revenue.jraPrizeSubsidy ?? 0)}相当
                 </td>
               </tr>
               <tr>
                 <td>開催賞金 自己負担（総賞金の35%・馬主協賛後）</td>
-                <td className="mono" style={{ textAlign: 'right', color: '#b41e1e' }}>
+                <td className="mono" style={{ textAlign: 'right', color: '#b41e1e', whiteSpace: 'nowrap' }}>
                   -{formatManYen(pl.expenses.prizeBurden)}
                 </td>
               </tr>
               <tr>
                 <td>施設固定維持費 ＆ 馬場養生費</td>
-                <td className="mono" style={{ textAlign: 'right', color: '#b41e1e' }}>
+                <td className="mono" style={{ textAlign: 'right', color: '#b41e1e', whiteSpace: 'nowrap' }}>
                   -{formatManYen(pl.expenses.facilityFixed + pl.expenses.turfMaintenance)}
                 </td>
               </tr>
               <tr>
                 <td>人件費・運営費・融資返済（銀行＋つなぎ）</td>
-                <td className="mono" style={{ textAlign: 'right', color: '#b41e1e' }}>
+                <td className="mono" style={{ textAlign: 'right', color: '#b41e1e', whiteSpace: 'nowrap' }}>
                   -{formatManYen(pl.expenses.staffAndOps + pl.expenses.loanRepayment + (pl.expenses.bankLoanRepayment ?? 0))}
                 </td>
               </tr>
@@ -699,6 +736,7 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
                   style={{
                     textAlign: 'right',
                     color: pl.operatingProfit >= 0 ? '#15803d' : '#b41e1e',
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   {pl.operatingProfit >= 0 ? '+' : ''}
@@ -707,7 +745,7 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
               </tr>
               <tr>
                 <td>オーナー役員報酬（私財へ支給）</td>
-                <td className="mono" style={{ textAlign: 'right', color: '#1e3a8a', fontWeight: 800 }}>
+                <td className="mono" style={{ textAlign: 'right', color: '#1e3a8a', fontWeight: 800, whiteSpace: 'nowrap' }}>
                   {formatManYen(pl.ownerSalaryPaid)}
                 </td>
               </tr>

@@ -26,6 +26,13 @@ function getFinishBadgeColors(pos: number): { bg: string; fg: string } {
   return { bg: '#e2e8f0', fg: '#334155' };
 }
 
+function getDistanceFitMark(bestDistance: number, raceDistance: number): { mark: '◎' | '○' | '△'; color: string } {
+  const diff = Math.abs(bestDistance - raceDistance);
+  if (diff <= 200) return { mark: '◎', color: '#b41e1e' };
+  if (diff <= 400) return { mark: '○', color: '#15803d' };
+  return { mark: '△', color: '#64748b' };
+}
+
 const PastRunsPanel: React.FC<{ runs?: PastRunRecord[] }> = ({ runs }) => {
   if (!runs || runs.length === 0) {
     return (
@@ -133,8 +140,6 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
   onBuyTickets,
   onCancelTicket,
   onClearAllTickets,
-  onStartLiveRace,
-  onSkipInstantRace,
 }) => {
   const [betType, setBetType] = useState<BetType>('win');
   const [betMode, setBetMode] = useState<BetMode>('normal');
@@ -313,17 +318,6 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
               <strong style={{ color: '#14532d' }}>本日のバイアス：{todayBias.label}</strong>（{todayBias.detail}）
             </div>
           </div>
-
-          {program.isScheduledMeeting && !state.meetingSettledThisWeek && (
-            <div style={{ display: 'flex', gap: 6 }}>
-              <button type="button" className="btn btn-brass" disabled={isRacing} onClick={onStartLiveRace}>
-                🏁 ライブ中継で発走
-              </button>
-              <button type="button" className="btn btn-turf" disabled={isRacing} onClick={onSkipInstantRace}>
-                ⏭ スキップ決着
-              </button>
-            </div>
-          )}
         </div>
 
         {state.npcs.jockey.intimacyLv >= 2 && (
@@ -397,9 +391,14 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
                 </div>
 
                 <div className="mobile-hc-row2">
-                  <span className="mono" style={{ color: '#334155' }}>
-                    {entry.style}・{entry.bestDistance}m ／ {entry.jockey}
-                  </span>
+                  {(() => {
+                    const df = getDistanceFitMark(entry.bestDistance, program.distance);
+                    return (
+                      <span className="mono" style={{ color: '#334155' }}>
+                        {entry.style}｜距離<strong style={{ color: df.color }}>{df.mark}</strong> ／ {entry.jockey}
+                      </span>
+                    );
+                  })()}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
                     <strong style={{ color: form.color, fontSize: 10.5 }}>{form.text}</strong>
                     <button
@@ -488,7 +487,7 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
                 <th style={{ width: 40, textAlign: 'center' }}>枠</th>
                 <th style={{ width: 32, textAlign: 'center' }}>印</th>
                 <th>馬名 / 気配</th>
-                <th>脚質・適距離</th>
+                <th>脚質・距離適性</th>
                 <th>騎手</th>
                 <th style={{ textAlign: 'right' }}>単勝(100円)</th>
                 <th style={{ textAlign: 'right' }}>複勝</th>
@@ -575,7 +574,14 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
                         </div>
                       </td>
                       <td className="mono" style={{ fontSize: 11 }}>
-                        {entry.style} / {entry.bestDistance}m
+                        {(() => {
+                          const df = getDistanceFitMark(entry.bestDistance, program.distance);
+                          return (
+                            <>
+                              {entry.style}｜距離<strong style={{ color: df.color }}>{df.mark}</strong>
+                            </>
+                          );
+                        })()}
                       </td>
                       <td style={{ fontSize: 11 }}>{entry.jockey}</td>
                       <td style={{ textAlign: 'right' }} className="mono">

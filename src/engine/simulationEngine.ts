@@ -434,11 +434,12 @@ export function settleCompletedLiveSession(
   const third = orderedRunners[2].entry;
   const winTimeSec = Number(orderedRunners[0].finishTimeSec.toFixed(1));
 
-  // JRA準拠 100円単位の公式払戻金テーブル算出＆購入済み馬券精算
+  // JRA準拠 100円単位の公式払戻金テーブル算出＆購入済み馬券精算（OP・特別・重賞の全レースで確実に精算＆オーナー私財へ加算）
   const officialPayouts = calculateOfficialJraPayouts(winner, second, third);
-  const ticketResult = prog.isGraded
-    ? settleTicketsWithOfficialPayouts(state.activeTickets, winner, second, third, officialPayouts)
-    : { totalStakeMan: 0, totalPayoutMan: 0, details: [] };
+  const ticketResult =
+    state.activeTickets.length > 0
+      ? settleTicketsWithOfficialPayouts(state.activeTickets, winner, second, third, officialPayouts)
+      : { totalStakeMan: 0, totalPayoutMan: 0, details: [] };
   const betPayoutMan = ticketResult.totalPayoutMan;
 
   // 損益決済

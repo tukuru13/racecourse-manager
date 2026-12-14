@@ -263,208 +263,55 @@ function drawFacilityVisualEvolutions(
 
   ctx.save();
 
-  // 1. 直通駅デッキ＆シャトル網（上部道路沿い x:0.28..0.72, y:0.02..0.11）
-  if (transitLv >= 1) {
-    const dx = w * 0.30;
-    const dy = h * 0.032;
-    const dw = w * 0.40;
-    const dh = 14 + transitLv * 3;
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
-    ctx.fillRect(dx, dy, dw, dh);
-    ctx.strokeStyle = '#1e3a8a';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(dx, dy, dw, dh);
-    // 連絡デッキ屋根の青いガラス帯
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
-    ctx.fillRect(dx + 4, dy + 3, dw - 8, 5);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 7.5px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(`STATION DECK Lv.${transitLv}`, dx + dw / 2, dy + dh - 3);
-
-    // Lv.2+: シャトルバス
-    if (transitLv >= 2) {
-      [0.24, 0.72].forEach((bxFrac) => {
-        const bx = w * bxFrac;
-        const by = dy + 4;
-        ctx.fillStyle = '#fef08a';
-        ctx.fillRect(bx, by, 22, 9);
-        ctx.fillStyle = '#1e3a8a';
-        ctx.fillRect(bx + 2, by + 2, 18, 3);
-      });
-    }
-    // Lv.3: 入場門への人波
-    if (transitLv >= 3) {
-      for (let i = 0; i < 18; i++) {
-        ctx.fillStyle = i % 2 === 0 ? '#fde68a' : '#ffffff';
-        ctx.fillRect(dx + 14 + i * 16, dy + dh + 2 + (i % 3) * 2, 2.5, 2.5);
-      }
-    }
-  }
-
-  // 2. メインスタンド増築（Lv.2: 屋根フラッグ＆観客密度 / Lv.3: 四隅ナイター照明塔 / Lv.4-5: 最上階VIPガラス席＆横断幕）
-  if (standLv >= 2) {
-    // 屋根フラッグ群
-    const flagCols = ['#dc2626', '#facc15', '#2563eb', '#16a34a', '#f97316'];
-    for (let i = 0; i < 8; i++) {
-      const fx = w * (0.28 + i * 0.062);
-      const fy = h * 0.145;
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(fx, fy - 12, 1.5, 12);
-      ctx.fillStyle = flagCols[i % flagCols.length];
-      ctx.beginPath();
-      ctx.moveTo(fx + 1.5, fy - 12);
-      ctx.lineTo(fx + 11, fy - 9);
-      ctx.lineTo(fx + 1.5, fy - 6);
-      ctx.closePath();
-      ctx.fill();
-    }
-    // スタンド観客密度アップ
-    const crowdDots = Math.min(80, standLv * 16);
+  // 1. 元の32-bitジオラマの世界観を壊さない控えめな観客ドット密度増加（スタンド・広場・入場導線）
+  const crowdDots = Math.min(110, (standLv - 1) * 20 + gourmetLv * 10 + transitLv * 12);
+  if (crowdDots > 0) {
     for (let i = 0; i < crowdDots; i++) {
-      ctx.fillStyle = i % 4 === 0 ? '#fef08a' : i % 3 === 0 ? '#fca5a5' : '#ffffff';
+      ctx.fillStyle =
+        i % 5 === 0
+          ? 'rgba(254, 240, 138, 0.78)'
+          : i % 3 === 0
+            ? 'rgba(252, 165, 165, 0.72)'
+            : 'rgba(241, 245, 249, 0.78)';
       const cx = w * (0.27 + ((i * 37) % 46) * 0.01);
-      const cy = h * (0.25 + ((i * 19) % 10) * 0.008);
-      ctx.fillRect(cx, cy, 2, 2);
+      const cy = h * (0.24 + ((i * 19) % 10) * 0.0085);
+      ctx.fillRect(cx, cy, 1.8, 1.8);
     }
   }
-  if (standLv >= 4) {
-    // 最上階VIPガラス席＆重賞横断幕
-    const vx = w * 0.33;
-    const vy = h * 0.165;
-    const vw = w * 0.34;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(vx, vy, vw, 14);
-    ctx.fillStyle = 'rgba(125, 211, 252, 0.55)';
-    ctx.fillRect(vx + 3, vy + 3, vw - 6, 8);
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(vx, vy, vw, 14);
-    if (standLv >= 5) {
-      ctx.fillStyle = '#991b1b';
-      ctx.fillRect(vx + 22, vy + 16, vw - 44, 10);
-      ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 7.5px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('★ GRANDSTAND VIP ROYAL SUITE ★', vx + vw / 2, vy + 23.5);
-    }
-  }
+
+  // 2. メインスタンド Lv.3+: 四隅の控えめなナイター照明グレア（簡易四角パーツを置かず自然な光演出のみ）
   if (standLv >= 3) {
-    // コース四隅のナイター照明塔（LED投光器＋光芒）
-    const towers: [number, number][] = [
-      [w * 0.10, h * 0.40],
-      [w * 0.90, h * 0.40],
-      [w * 0.11, h * 0.86],
-      [w * 0.89, h * 0.86],
+    const glareIntensity = standLv >= 5 ? 0.42 : standLv >= 4 ? 0.34 : 0.26;
+    const lights: [number, number][] = [
+      [w * 0.11, h * 0.36],
+      [w * 0.89, h * 0.36],
+      [w * 0.12, h * 0.84],
+      [w * 0.88, h * 0.84],
     ];
-    towers.forEach(([tx, ty]) => {
-      // 光芒（夕方や悪天候でより映える）
-      const glow = ctx.createRadialGradient(tx, ty - 26, 2, tx, ty - 14, 42);
-      glow.addColorStop(0, 'rgba(254, 249, 195, 0.55)');
+    lights.forEach(([lx, ly]) => {
+      const glow = ctx.createRadialGradient(lx, ly, 2, lx, ly, 46);
+      glow.addColorStop(0, `rgba(254, 249, 195, ${glareIntensity})`);
+      glow.addColorStop(0.45, `rgba(253, 224, 71, ${glareIntensity * 0.38})`);
       glow.addColorStop(1, 'rgba(254, 249, 195, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(tx, ty - 22, 42, 0, Math.PI * 2);
+      ctx.arc(lx, ly, 46, 0, Math.PI * 2);
       ctx.fill();
-
-      // 鉄塔支柱
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(tx - 2, ty - 26, 4, 28);
-      // LED投光器パネル
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(tx - 10, ty - 33, 20, 9);
-      ctx.fillStyle = '#fef9c3';
-      ctx.fillRect(tx - 8, ty - 31, 16, 5);
     });
   }
 
-  // 3. ご当地グルメ横丁（右上広場 x:0.74..0.96, y:0.13..0.33 — 32-bitジオラマに馴染む落ち着いた彩度＋影＋輪郭）
-  if (gourmetLv >= 1) {
-    const stallCount = Math.min(5, gourmetLv + 1);
-    const awningCols = ['#9e3b33', '#3b5d7a', '#a67432', '#3a6b48', '#6b4d7a'];
-    for (let i = 0; i < stallCount; i++) {
-      const col = i % 3;
-      const row = Math.floor(i / 3);
-      const sx = w * 0.745 + col * 52;
-      const sy = h * 0.165 + row * 34;
-      // ドロップシャドウ
-      ctx.fillStyle = 'rgba(10, 22, 14, 0.38)';
-      ctx.fillRect(sx + 2, sy + 18, 37, 4);
-      // 屋台テント本体（落ち着いた生成り色）
-      ctx.fillStyle = '#e5dfd1';
-      ctx.fillRect(sx, sy + 7, 36, 13);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
-      ctx.fillRect(sx, sy + 7, 36, 3);
-      ctx.fillStyle = awningCols[i % awningCols.length];
-      ctx.fillRect(sx - 2, sy, 40, 8);
-      ctx.strokeStyle = '#1c2620';
-      ctx.lineWidth = 1.1;
-      ctx.strokeRect(sx - 2, sy, 40, 8);
-      ctx.strokeRect(sx, sy + 8, 36, 12);
-      // のぼり旗（抑えた山吹色）
-      ctx.fillStyle = '#c9a23f';
-      ctx.fillRect(sx + 38, sy - 4, 3.5, 16);
-      ctx.strokeStyle = '#1c2620';
-      ctx.lineWidth = 0.7;
-      ctx.strokeRect(sx + 38, sy - 4, 3.5, 16);
-      // Lv.3+: 提灯（温かみのある朱色）
-      if (gourmetLv >= 3) {
-        ctx.fillStyle = '#c24136';
-        ctx.beginPath();
-        ctx.arc(sx + 10, sy + 11, 2.2, 0, Math.PI * 2);
-        ctx.arc(sx + 26, sy + 11, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Lv.2+: 行列する来場客
-      if (gourmetLv >= 2) {
-        for (let p = 0; p < Math.min(5, gourmetLv); p++) {
-          ctx.fillStyle = p % 2 === 0 ? '#d6c69c' : '#cbd5e1';
-          ctx.fillRect(sx + 4 + p * 6, sy + 22, 2.5, 3);
-        }
-      }
-    }
-  }
-
-  // 4. 全天候パドック＆放送席（左上パドック周辺 x:0.04..0.24, y:0.15..0.34）
-  if (paddockLv >= 1) {
-    const px = w * 0.05;
-    const py = h * 0.17;
-    const pw = w * 0.17;
-    const ph = h * 0.13;
-    // 半透明ガラス屋根キャノピー
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.34)';
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.6;
+  // 3. グルメ横丁 Lv.2+: 右上広場に控えめな暖色ライトのにぎわい演出のみ（原色ベタ塗り屋台は撤去）
+  if (gourmetLv >= 2) {
+    const plazaGlow = ctx.createRadialGradient(w * 0.84, h * 0.23, 6, w * 0.84, h * 0.23, 52);
+    plazaGlow.addColorStop(0, `rgba(253, 186, 116, ${Math.min(0.28, gourmetLv * 0.055)})`);
+    plazaGlow.addColorStop(1, 'rgba(253, 186, 116, 0)');
+    ctx.fillStyle = plazaGlow;
     ctx.beginPath();
-    ctx.roundRect(px, py, pw, ph, 14);
+    ctx.arc(w * 0.84, h * 0.23, 52, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-
-    // Lv.2+: 中継カメラ塔＆赤タリーランプ
-    if (paddockLv >= 2) {
-      const cx = px + pw - 10;
-      const cy = py + 8;
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(cx - 2, cy - 16, 4, 24);
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(cx - 8, cy - 22, 16, 8);
-      ctx.fillStyle = '#ef4444';
-      ctx.beginPath();
-      ctx.arc(cx + 5, cy - 19, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Lv.3: 放送席ガラスブース
-    if (paddockLv >= 3) {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
-      ctx.fillRect(px + 8, py - 14, 68, 12);
-      ctx.fillStyle = '#fde68a';
-      ctx.font = 'bold 7px "JetBrains Mono", monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText('ON AIR STUDIO', px + 13, py - 5.5);
-    }
   }
 
-  // 5. 投資直後の2秒間ゴールドハイライト枠フラッシュ
+  // 4. 投資直後の2秒間ゴールドハイライト枠フラッシュ
   if (highlightedFacilityId) {
     const zoneMap: Record<string, { x: number; y: number; w: number; h: number; label: string }> = {
       main_stand: { x: w * 0.25, y: h * 0.12, w: w * 0.50, h: h * 0.24, label: `✨ メインスタンド Lv.${standLv} 進化！` },

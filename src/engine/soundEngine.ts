@@ -30,11 +30,27 @@ function ensureAudioNodes(enabled: boolean): { ctx: AudioContext; out: AudioNode
   return { ctx: sharedAudioCtx, out: sharedMasterBus ?? sharedAudioCtx.destination };
 }
 
+// 極小無音WAV（iOS Safari のサイレントスイッチ環境でも AudioContext をアンロックする標準テクニック）
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
 /**
  * iOS Safari 対応：ユーザー操作の同期イベント内で呼び出し、
- * AudioContext.resume() ＋ 1サンプル無音バッファ再生でオーディオロックを確実に解除する
+ * navigator.audioSession.type = 'playback' ＋ AudioContext.resume() ＋ 無音<audio>再生で確実にアンロックする
  */
 export function unlockAudioContext(enabled: boolean): void {
+  if (!enabled || typeof window === 'undefined') return;
+
+  // iOS Safari 17+ サイレントモードでも再生可能にする AudioSession 設定
+  try {
+    const navAny = navigator as unknown as { audioSession?: { type: string } };
+    if (navAny.audioSession && navAny.audioSession.type !== 'playback') {
+      navAny.audioSession.type = 'playback';
+    }
+  } catch {
+    // ignore unsupported browsers
+  }
+
   const nodes = ensureAudioNodes(enabled);
   if (!nodes) return;
   const { ctx } = nodes;
@@ -48,6 +64,12 @@ export function unlockAudioContext(enabled: boolean): void {
       src.buffer = silentBuf;
       src.connect(ctx.destination);
       src.start(0);
+
+      const audioEl = new Audio(SILENT_WAV_DATA_URI);
+      audioEl.setAttribute('playsinline', 'true');
+      audioEl.volume = 0.01;
+      audioEl.play().catch(() => {});
+
       iosAudioUnlocked = true;
     } catch {
       // ignore
@@ -102,7 +124,9 @@ export function playFanfareSE(enabled: boolean, grade: RaceGrade = 'COND'): void
           [1046.5, 0.33, 0.28, 0.1],
         ];
 
+  const out = getMasterOut(ctx);
   notes.forEach(([freq, offset, dur, vol = 0.11]) => {
+    const boostedVol = Math.min(0.42, vol * 2.6);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = isGrand ? 'sawtooth' : 'triangle';
@@ -119,25 +143,25 @@ export function playFanfareSE(enabled: boolean, grade: RaceGrade = 'COND'): void
       harm.type = 'triangle';
       harm.frequency.setValueAtTime(freq * 0.5, ctx.currentTime + offset);
       harmGain.gain.setValueAtTime(0.001, ctx.currentTime + offset);
-      harmGain.gain.exponentialRampToValueAtTime(vol * 0.55, ctx.currentTime + offset + 0.025);
+      harmGain.gain.exponentialRampToValueAtTime(boostedVol * 0.55, ctx.currentTime + offset + 0.025);
       harmGain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + dur);
       harm.connect(harmGain);
-      harmGain.connect(ctx.destination);
+      harmGain.connect(out);
       harm.start(ctx.currentTime + offset);
       harm.stop(ctx.currentTime + offset + dur + 0.03);
 
       gain.gain.setValueAtTime(0.001, ctx.currentTime + offset);
-      gain.gain.exponentialRampToValueAtTime(vol * 0.75, ctx.currentTime + offset + 0.025);
+      gain.gain.exponentialRampToValueAtTime(boostedVol * 0.78, ctx.currentTime + offset + 0.025);
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + dur);
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(out);
     } else {
       gain.gain.setValueAtTime(0.001, ctx.currentTime + offset);
-      gain.gain.exponentialRampToValueAtTime(vol, ctx.currentTime + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(boostedVol, ctx.currentTime + offset + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + dur);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(out);
     }
 
     osc.start(ctx.currentTime + offset);
@@ -162,7 +186,7 @@ export function playGateOpenSE(enabled: boolean): void {
   osc.type = 'sawtooth';
   osc.frequency.setValueAtTime(280, now);
   osc.frequency.exponentialRampToValueAtTime(55, now + 0.16);
-  gain.gain.setValueAtTime(0.24, now);
+  gain.gain.setValueAtTime(0.36, now);
   gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
   osc.connect(gain);
   gain.connect(out);
@@ -182,7 +206,7 @@ export function playGateOpenSE(enabled: boolean): void {
   hp.frequency.value = 1650;
   hp.Q.value = 2.4;
   const cGain = ctx.createGain();
-  cGain.gain.value = 0.28;
+  cGain.gain.value = 0.42;
   cSrc.connect(hp);
   hp.connect(cGain);
   cGain.connect(out);
@@ -202,7 +226,7 @@ export function playHoofBeatSE(enabled: boolean, isFinalStraight: boolean): void
   osc.frequency.setValueAtTime(baseFreq, now);
   osc.frequency.exponentialRampToValueAtTime(42, now + 0.05);
 
-  gain.gain.setValueAtTime(isFinalStraight ? 0.13 : 0.085, now);
+  gain.gain.setValueAtTime(isFinalStraight ? 0.32 : 0.22, now);
   gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
 
   osc.connect(gain);
@@ -312,9 +336,9 @@ export function playGateStirSE(enabled: boolean): void {
   const ctx = getAudioContext(enabled);
   if (!ctx) return;
   // ゲート開放直後の「ワァッ！」というスタンド立ち上がり歓声
-  playLayeredCrowdNoise(ctx, 0.9, [
-    { freqStart: 350, freqEnd: 680, q: 1.1, peakGain: 0.26 },
-    { freqStart: 920, freqEnd: 1420, q: 1.4, peakGain: 0.22 },
+  playLayeredCrowdNoise(ctx, 0.95, [
+    { freqStart: 350, freqEnd: 680, q: 1.0, peakGain: 0.38 },
+    { freqStart: 920, freqEnd: 1420, q: 1.3, peakGain: 0.34 },
   ]);
 }
 
@@ -323,8 +347,8 @@ export function playCornerRumbleSE(enabled: boolean): void {
   if (!ctx) return;
   // 3〜4コーナー勝負所から沸き上がる地鳴りのような大歓声スウェル
   playLayeredCrowdNoise(ctx, 1.55, [
-    { freqStart: 350, freqEnd: 620, q: 0.9, peakGain: 0.3 },
-    { freqStart: 820, freqEnd: 1380, q: 1.2, peakGain: 0.24 },
+    { freqStart: 350, freqEnd: 620, q: 0.9, peakGain: 0.44 },
+    { freqStart: 820, freqEnd: 1380, q: 1.2, peakGain: 0.38 },
   ]);
 }
 
@@ -336,9 +360,9 @@ export function playFinal200RoarSE(enabled: boolean): void {
     ctx,
     1.75,
     [
-      { freqStart: 360, freqEnd: 720, q: 0.85, peakGain: 0.36 },
-      { freqStart: 960, freqEnd: 1780, q: 1.1, peakGain: 0.32 },
-      { freqStart: 1650, freqEnd: 2400, q: 1.5, peakGain: 0.16 },
+      { freqStart: 360, freqEnd: 720, q: 0.85, peakGain: 0.52 },
+      { freqStart: 960, freqEnd: 1780, q: 1.1, peakGain: 0.46 },
+      { freqStart: 1650, freqEnd: 2400, q: 1.4, peakGain: 0.28 },
     ],
     false,
   );
@@ -354,9 +378,9 @@ export function playGoalCheerSE(enabled: boolean): void {
     ctx,
     1.65,
     [
-      { freqStart: 380, freqEnd: 580, q: 0.85, peakGain: 0.38 },
-      { freqStart: 1020, freqEnd: 1680, q: 1.1, peakGain: 0.34 },
-      { freqStart: 1850, freqEnd: 2550, q: 1.5, peakGain: 0.18 },
+      { freqStart: 380, freqEnd: 580, q: 0.85, peakGain: 0.55 },
+      { freqStart: 1020, freqEnd: 1680, q: 1.1, peakGain: 0.48 },
+      { freqStart: 1850, freqEnd: 2550, q: 1.4, peakGain: 0.3 },
     ],
     true,
   );
@@ -367,13 +391,23 @@ export function playGoalCheerSE(enabled: boolean): void {
     const g = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.07);
-    g.gain.setValueAtTime(0.11, ctx.currentTime + i * 0.07);
+    g.gain.setValueAtTime(0.2, ctx.currentTime + i * 0.07);
     g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.07 + 0.34);
     osc.connect(g);
     g.connect(out);
     osc.start(ctx.currentTime + i * 0.07);
     osc.stop(ctx.currentTime + i * 0.07 + 0.36);
   });
+}
+
+/**
+ * 設定メニュー用：iOS Safari でも鳴るか即座に確認できるサウンドテスト
+ */
+export function playSoundTestSE(): void {
+  unlockAudioContext(true);
+  playFanfareSE(true, 'G3');
+  window.setTimeout(() => playGateOpenSE(true), 240);
+  window.setTimeout(() => playGoalCheerSE(true), 520);
 }
 
 export function playBetHitSE(enabled: boolean): void {

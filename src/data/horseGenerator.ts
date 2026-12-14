@@ -299,13 +299,15 @@ function createSeededPastRuns(
         : raceTitle.includes('オープン') || raceTitle.includes('リステッド')
           ? 'OP'
           : '条件';
-    const distDelta = pickRandom([-200, 0, 0, 200]);
-    const distance = Math.max(1200, Math.min(3000, horse.bestDistance + distDelta));
+    const distCandidates = [1200, 1400, 1600, 1800, 2000, 2200, 2400];
+    const nearDist = Math.max(1200, Math.min(2400, horse.bestDistance + pickRandom([-400, -200, 0, 200, 400])));
+    const distance = Math.random() < 0.65 ? nearDist : pickRandom(distCandidates);
     const going = pickRandom(GOING_POOL);
     const strength = (horse.speed + Math.max(horse.turfApt, horse.dirtApt)) / 2;
-    const basePos = isStar || strength >= 88 ? 1 + Math.floor(Math.random() * 4) : 1 + Math.floor(Math.random() * 7);
-    const finishPos = Math.min(8, Math.max(1, basePos));
-    const popularity = Math.min(8, Math.max(1, finishPos + Math.floor(Math.random() * 3) - 1));
+    const finishPos = isStar || strength >= 88
+      ? Math.min(10, Math.max(1, 1 + Math.floor(Math.pow(Math.random(), 1.35) * 6)))
+      : Math.min(10, Math.max(1, 1 + Math.floor(Math.random() * 10)));
+    const popularity = Math.min(10, Math.max(1, finishPos + Math.floor(Math.random() * 5) - 2));
     const timeSec = estimateRealisticTimeSec(prefSurface, distance, going, finishPos);
 
     runs.push({

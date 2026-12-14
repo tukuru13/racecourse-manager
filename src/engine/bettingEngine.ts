@@ -196,7 +196,7 @@ export function settleTicketsWithOfficialPayouts(
       }
     }
 
-    const payoutMan = won ? Math.round((tk.stakeMan * appliedYen100) / 100) : 0;
+    const payoutMan = won && tk.stakeMan > 0 ? Math.max(1, Math.round((tk.stakeMan * appliedYen100) / 100)) : 0;
     totalPayoutMan += payoutMan;
 
     return {
