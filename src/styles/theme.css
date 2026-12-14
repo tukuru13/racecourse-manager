@@ -1309,3 +1309,49 @@ body {
     padding: 7px 12px !important;
   }
 }
+
+/* === Phase 2: 脱AI臭デザイン刷新（JRA公式レーシングプログラム・真鍮プレート・正式8枠ストライプ） === */
+.top-header::before {
+  content: '';
+  display: block;
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    #ffffff 0% 12.5%,
+    #18181b 12.5% 25%,
+    #c81e1e 25% 37.5%,
+    #1d4ed8 37.5% 50%,
+    #eab308 50% 62.5%,
+    #15803d 62.5% 75%,
+    #ea580c 75% 87.5%,
+    #db2777 87.5% 100%
+  );
+}
+
+.program-sheet {
+  border-radius: 2px;
+  border-top: 3px solid #123c27;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+}
+
+.sheet-title {
+  font-family: 'Yu Mincho', 'Hiragino Mincho ProN', 'BIZ UDPMincho', Georgia, serif;
+  letter-spacing: 0.03em;
+  font-size: 15.5px;
+}
+
+.track-title {
+  font-family: 'Yu Mincho', 'Hiragino Mincho ProN', 'BIZ UDPMincho', Georgia, serif;
+  letter-spacing: 0.04em;
+}
+
+.white-card {
+  border-radius: 2px;
+  border-color: #bfb59e;
+}
+
+.btn {
+  border-radius: 3px;
+  letter-spacing: 0.02em;
+}

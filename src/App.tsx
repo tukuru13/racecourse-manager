@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnnualProgramBoard } from './components/AnnualProgramBoard';
 import { AnnualReportModal } from './components/AnnualReportModal';
 import { CommunityAndFanBoardView } from './components/CommunityAndFanBoardView';
+import { ExtraMilestoneModal, type ExtraMilestonePayload } from './components/ExtraMilestoneModal';
 import { ExtraNewspaperView } from './components/ExtraNewspaperView';
 import { FacilitiesFinanceView } from './components/FacilitiesFinanceView';
 import { FastForwardModal } from './components/FastForwardModal';
@@ -23,6 +24,7 @@ import { NPC_MASTERS } from './data/npcs';
 import { FACILITY_MASTERS, OWNER_MONUMENTS } from './data/presetsAndMaster';
 import { calculateAccreditation } from './engine/accreditationEngine';
 import {
+  BANK_LOAN_PLANS,
   canRequestBridgeLoan,
   getActiveMeetingProgram,
   getFacilityUpgradeCost,
@@ -53,9 +55,11 @@ import {
 } from './engine/simulationEngine';
 import {
   playBetHitSE,
+  playCornerRumbleSE,
   playFanfareSE,
   playFinal200RoarSE,
   playGateOpenSE,
+  playGateStirSE,
   playGoalCheerSE,
   playHoofBeatSE,
   playSlitShutterSE,
@@ -89,6 +93,7 @@ export const App: React.FC = () => {
     mode: 'first_boot',
   }));
   const [milestoneEvent, setMilestoneEvent] = useState<SecretaryMilestoneEvent | null>(null);
+  const [extraMilestone, setExtraMilestone] = useState<ExtraMilestonePayload | null>(null);
   const [ffModalOpen, setFfModalOpen] = useState<boolean>(false);
   const [creatorSlot, setCreatorSlot] = useState<GradedSlotKey | null>(null);
   const [lastFFReport, setLastFFReport] = useState<FastForwardReport | null>(null);
@@ -134,15 +139,49 @@ export const App: React.FC = () => {
         break;
       }
     }
+    if (milestoneEvent || extraMilestone) return;
+    const totalAtt = state.history.reduce((s, r) => s + r.attendance, 0);
+    const hasRec = Object.keys(state.courseRecords).length > 0;
+    const hasHof = Object.keys(state.hallOfFame).length > 0;
+    const heldGrades = new Set(state.history.map((h) => h.grade));
+    const extraChecks: (ExtraMilestonePayload & { met: boolean })[] = [
+      { id: 'extra_att_500k', met: totalAtt >= 500000, headline: '累計来場50万人突破！', subtext: '全国から50万人のファンが訪れた伝説の競馬場となりました！記念号外を保存・シェアできます。', edition: 'attendance_milestone' },
+      { id: 'extra_att_100k', met: totalAtt >= 100000, headline: '累計来場10万人突破！', subtext: '累計来場者がついに10万人を突破しました！記念号外が発行されました。', edition: 'attendance_milestone' },
+      { id: 'extra_att_50k', met: totalAtt >= 50000, headline: '累計来場5万人突破！', subtext: '地元に愛される名所として累計来場5万人を達成しました！', edition: 'attendance_milestone' },
+      { id: 'extra_att_10k', met: totalAtt >= 10000, headline: '累計来場1万人突破！', subtext: '開業初の大きな節目・累計来場1万人を突破しました！', edition: 'attendance_milestone' },
+      { id: 'extra_first_hof', met: hasHof, headline: '当場初の殿堂馬が誕生！', subtext: '歴史に名を刻む初代殿堂馬が誕生しました！記念号外を保存できます。', edition: 'record_hof' },
+      { id: 'extra_first_record', met: hasRec && state.meetingCount >= 2, headline: '公式コースレコード更新！', subtext: '当場のコースレコードが塗り替えられました！記念号外が発行されました。', edition: 'record_hof' },
+      { id: 'extra_first_intl', met: heldGrades.has('INTL_G1'), headline: '史上初の国際GI開催達成！', subtext: '世界の強豪馬を迎えた歴史的な国際GI開催を達成しました！', edition: 'prestige_milestone' },
+      { id: 'extra_first_g1', met: heldGrades.has('G1'), headline: '当場初の国内GI開催達成！', subtext: '国内最高峰GIをついに主催しました！記念号外が発行されました。', edition: 'prestige_milestone' },
+      { id: 'extra_first_g2', met: heldGrades.has('G2'), headline: '当場初のGII重賞開催達成！', subtext: '伝統のGII戦線へ参入しました！記念号外が発行されました。', edition: 'prestige_milestone' },
+      { id: 'extra_first_g3', met: heldGrades.has('G3'), headline: '当場初のGIII重賞開催達成！', subtext: '初のオリジナル重賞GIIIが大盛況のうちに幕を閉じました！', edition: 'prestige_milestone' },
+    ];
+    for (const item of extraChecks) {
+      if (item.met && !seen.has(item.id)) {
+        setState((prev) => ({
+          ...prev,
+          seenMilestones: [...(prev.seenMilestones ?? []), item.id],
+        }));
+        playFanfareSE(state.soundEnabled, 'G1');
+        setExtraMilestone({ id: item.id, headline: item.headline, subtext: item.subtext, edition: item.edition });
+        break;
+      }
+    }
   }, [
     state.initialized,
     state.accreditation.total,
     state.cash,
     state.turf.wear,
     state.seenMilestones,
+    state.history,
+    state.courseRecords,
+    state.hallOfFame,
+    state.meetingCount,
+    state.soundEnabled,
     prologueModal.open,
     liveSession,
     milestoneEvent,
+    extraMilestone,
   ]);
 
   const notify = (msg: string) => {
@@ -290,6 +329,9 @@ export const App: React.FC = () => {
           const prevLeadProg = Math.max(...prev.runners.map((r) => r.progress));
           const leadProg = Math.max(...next.runners.map((r) => r.progress));
           const last200Prog = Math.max(80, Math.min(91, 100 - (200 / next.program.distance) * 100));
+          if (prevLeadProg < 56 && leadProg >= 56) {
+            playCornerRumbleSE(stateRef.current.soundEnabled);
+          }
           if (prevLeadProg < last200Prog && leadProg >= last200Prog) {
             playFinal200RoarSE(stateRef.current.soundEnabled);
           }
@@ -310,6 +352,7 @@ export const App: React.FC = () => {
     const curProg = getActiveMeetingProgram(curState);
     if (!curProg.isScheduledMeeting || curState.meetingSettledThisWeek) return;
     playGateOpenSE(curState.soundEnabled);
+    window.setTimeout(() => playGateStirSE(stateRef.current.soundEnabled), 140);
     const ensuredField =
       curState.currentField.length >= 8 ? curState.currentField : generateFieldEntries(curState, curProg);
     const readyState: GameState = { ...curState, timeSlot: 'afternoon', currentField: ensuredField };
@@ -349,17 +392,28 @@ export const App: React.FC = () => {
 
   const handleBuyTickets = (tickets: BetTicket[]) => {
     const costMan = tickets.reduce((s, t) => s + t.stakeMan, 0);
+    const existingMan = state.activeTickets.reduce((s, t) => s + t.stakeMan, 0);
+    if (existingMan + costMan > 1000) {
+      notify('1レースあたりの馬券購入上限（¥1,000万）を超過しています。');
+      return;
+    }
     if (costMan <= 0 || state.wallet < costMan) {
       notify('オーナー私財が不足しています。');
       return;
     }
+    const finishingTutorial = (state.tutorialStep ?? 6) === 5;
     setState({
       ...state,
+      cash: finishingTutorial ? state.cash + 100 : state.cash,
       wallet: state.wallet - costMan,
       activeTickets: [...state.activeTickets, ...tickets],
-      tutorialStep: (state.tutorialStep ?? 6) === 5 ? 6 : state.tutorialStep,
+      tutorialStep: finishingTutorial ? 6 : state.tutorialStep,
     });
-    notify(`重賞馬券 ${tickets.length}点（${formatManYen(costMan)}）を購入しました！`);
+    notify(
+      finishingTutorial
+        ? `馬券 ${tickets.length}点購入！🎉 チュートリアル全6ステップ完走！開業祝い金 +¥100万を獲得しました！`
+        : `馬券 ${tickets.length}点（${formatManYen(costMan)}）を購入しました！`,
+    );
   };
 
   const handleCancelTicket = (ticketId: string) => {
@@ -599,6 +653,91 @@ export const App: React.FC = () => {
     notify(`オーナー私財から経営資金へ ${formatManYen(amt)} を増資しました。`);
   };
 
+  const handleTakeBankLoan = (planId: string) => {
+    if (state.bankLoan) {
+      notify('すでに銀行融資を返済中です。完済または一括繰上返済後に新規借入できます。');
+      return;
+    }
+    const plan = BANK_LOAN_PLANS.find((p) => p.id === planId);
+    if (!plan) return;
+    if (state.accreditation.total < plan.unlockScore) {
+      notify(`認定スコア ${plan.unlockScore}pt 到達で借入可能になります。`);
+      return;
+    }
+    const totalRepayMan = Math.round(plan.principalMan * (1 + plan.interestRatePct / 100));
+    const repayPerMeetingMan = Math.ceil(totalRepayMan / plan.installments);
+    setState({
+      ...state,
+      cash: state.cash + plan.principalMan,
+      cashHistory: [...state.cashHistory.slice(-19), state.cash + plan.principalMan],
+      bankLoan: {
+        planId: plan.id,
+        label: plan.label,
+        principalMan: plan.principalMan,
+        totalRepayMan,
+        remainingMan: totalRepayMan,
+        repayPerMeetingMan,
+        remainingInstallments: plan.installments,
+        totalInstallments: plan.installments,
+        interestRatePct: plan.interestRatePct,
+      },
+    });
+    notify(`🏦 ${plan.label}（${formatManYen(plan.principalMan)}）を実行しました！毎開催 ${formatManYen(repayPerMeetingMan)} を自動返済します。`);
+  };
+
+  const handleRepayBankLoanEarly = () => {
+    const loan = state.bankLoan;
+    if (!loan) return;
+    if (state.cash < loan.remainingMan) {
+      notify(`経営資金が不足しています（残高 ${formatManYen(loan.remainingMan)}）。`);
+      return;
+    }
+    setState({
+      ...state,
+      cash: state.cash - loan.remainingMan,
+      cashHistory: [...state.cashHistory.slice(-19), state.cash - loan.remainingMan],
+      bankLoan: null,
+    });
+    notify(`🏦 銀行融資の残高 ${formatManYen(loan.remainingMan)} を一括繰上返済しました！`);
+  };
+
+  const handleNpcFreeTalk = (npcId: NpcId) => {
+    const weekKey = `${state.year}-${state.month}-${state.week}`;
+    const npc = state.npcs[npcId];
+    const nextTut = (state.tutorialStep ?? 6) === 3 ? (4 as const) : state.tutorialStep;
+    if (npc.intimacyLv >= 5 || state.lastNpcFreeTalkWeek?.[npcId] === weekKey) {
+      if (nextTut !== state.tutorialStep) {
+        setState((prev) => ({ ...prev, tutorialStep: nextTut }));
+      }
+      return;
+    }
+    let nextLv = npc.intimacyLv;
+    let nextExp = npc.intimacyExp + 10;
+    let leveledUp = false;
+    if (nextExp >= 100 && nextLv < 5) {
+      nextLv += 1;
+      nextExp = nextLv >= 5 ? 0 : nextExp - 100;
+      leveledUp = true;
+    }
+    const nextNpcs = {
+      ...state.npcs,
+      [npcId]: { ...npc, intimacyLv: nextLv, intimacyExp: nextExp },
+    };
+    const nextAcc = calculateAccreditation({ ...state, npcs: nextNpcs });
+    setState({
+      ...state,
+      npcs: nextNpcs,
+      accreditation: nextAcc,
+      lastNpcFreeTalkWeek: { ...(state.lastNpcFreeTalkWeek ?? {}), [npcId]: weekKey },
+      tutorialStep: nextTut,
+    });
+    notify(
+      leveledUp
+        ? `💬 ${npc.name}との会話で親密度が Lv.${nextLv} にアップしました！`
+        : `💬 ${npc.name}と会話しました（親密度 +10% → ${nextExp}%）`,
+    );
+  };
+
   const handleRequestBridgeLoan = () => {
     if (!canRequestBridgeLoan(state)) {
       notify(
@@ -811,6 +950,8 @@ export const App: React.FC = () => {
             onBuildMonument={handleBuildMonument}
             onInjectWallet={handleInjectWallet}
             onRequestBridgeLoan={handleRequestBridgeLoan}
+            onTakeBankLoan={handleTakeBankLoan}
+            onRepayBankLoanEarly={handleRepayBankLoanEarly}
             onChangeDividend={handleChangeDividend}
             onChangeAdmission={handleChangeAdmission}
             onChangeTurfPolicy={handleChangeTurfPolicy}
@@ -848,11 +989,7 @@ export const App: React.FC = () => {
             onHostVipParty={handleHostVipParty}
             onRequestBridgeLoan={handleRequestBridgeLoan}
             onOpenExtraTab={() => handleSelectTab('extra')}
-            onNpcTalked={() => {
-              if ((state.tutorialStep ?? 6) === 3) {
-                setState((prev) => ({ ...prev, tutorialStep: 4 }));
-              }
-            }}
+            onNpcTalked={handleNpcFreeTalk}
           />
         )}
 
@@ -906,6 +1043,13 @@ export const App: React.FC = () => {
         report={state.pendingAnnualReport ?? null}
         nextYearGoals={state.annualGoals}
         onClose={() => setState((prev) => ({ ...prev, pendingAnnualReport: null }))}
+      />
+
+      <ExtraMilestoneModal
+        payload={extraMilestone}
+        state={state}
+        onNotify={notify}
+        onClose={() => setExtraMilestone(null)}
       />
 
       <FastForwardModal

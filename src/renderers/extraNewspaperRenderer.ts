@@ -9,7 +9,13 @@ import type { GameState } from '../types/game';
 import { ensureDioramaImage } from './dioramaRenderer';
 import { WAKU_COLORS } from './raceBroadcastRenderer';
 
-export type NewspaperEditionMode = 'latest_race' | 'record_hof' | 'annual_report';
+export type NewspaperEditionMode =
+  | 'latest_race'
+  | 'upset_special'
+  | 'record_hof'
+  | 'attendance_milestone'
+  | 'prestige_milestone'
+  | 'annual_report';
 
 /**
  * 本格新聞紙テクスチャ（薄クリーム紙＋微細インク粒子＋黒二重罫線）
@@ -995,7 +1001,228 @@ function renderAnnualReportEdition(ctx: CanvasRenderingContext2D, w: number, _h:
 }
 
 /**
- * 1200x630 (OGP標準サイズ) 本格スポーツ新聞「号外」PNGジェネレーター
+ * 2. 大波乱V特報（黄×黒緊急速報・特大オッズスタンプ・波乱ドキュメント）
+ */
+function renderUpsetSpecialEdition(ctx: CanvasRenderingContext2D, w: number, _h: number, state: GameState) {
+  const pref = getPrefectureById(state.prefectureId);
+  const upsetRace =
+    state.history.find((h) => h.winnerPop >= 4 || h.winnerOdds >= 10) ?? state.history[0] ?? null;
+
+  drawNewspaperMasthead(ctx, w, state, '大波乱緊急特報');
+  drawVerticalHeadlineStrip(
+    ctx,
+    w - 104,
+    104,
+    68,
+    468,
+    upsetRace ? `大波乱${upsetRace.winnerName}` : '波乱の激戦特報',
+    'red_white',
+  );
+
+  const contentW = w - 154;
+  ctx.fillStyle = '#111111';
+  ctx.fillRect(34, 108, contentW, 56);
+  ctx.fillStyle = '#facc15';
+  ctx.font = '900 34px "Noto Sans JP", "BIZ UDPGothic", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(
+    upsetRace
+      ? `⚡ 場内騒然！${upsetRace.winnerPop}番人気${upsetRace.winnerName}が激走V！`
+      : `⚡ ${state.trackName} 波乱必至のサバイバル戦線！`,
+    48,
+    148,
+    contentW - 28,
+  );
+
+  // 中央特大・黄黒警戒パネル＋単勝スタンプ
+  const bx = 34;
+  const by = 178;
+  const bw = contentW;
+  const bh = 248;
+  ctx.fillStyle = '#141414';
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(bx, by, bw, 18);
+  ctx.fillRect(bx, by + bh - 18, bw, 18);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fef08a';
+  ctx.font = '900 18px "JetBrains Mono", "Noto Sans JP", sans-serif';
+  ctx.fillText(
+    upsetRace ? `${upsetRace.gradeLabel} ${upsetRace.raceName}（${upsetRace.surface === 'dirt' ? 'ダート' : '芝'}${upsetRace.distance}m）` : state.trackName,
+    bx + bw / 2,
+    by + 54,
+  );
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 54px "Noto Sans JP", sans-serif';
+  ctx.fillText(upsetRace ? upsetRace.winnerName : '穴党歓喜の舞台', bx + bw / 2, by + 128, bw - 80);
+
+  ctx.save();
+  ctx.translate(bx + bw / 2, by + 186);
+  ctx.rotate(-0.03);
+  ctx.fillStyle = '#cc1414';
+  ctx.fillRect(-240, -26, 480, 52);
+  ctx.strokeStyle = '#fef08a';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(-236, -22, 472, 44);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 28px "JetBrains Mono", "Noto Sans JP", sans-serif';
+  ctx.fillText(
+    upsetRace ? `単勝 ${upsetRace.winnerOdds.toFixed(1)}倍 ／ 勝ち時計 ${formatFinishClock(upsetRace.winTimeSec)}` : '万馬券続出のトリッキーコース',
+    0,
+    10,
+  );
+  ctx.restore();
+
+  // 下部2段組み記事
+  const c1 = upsetRace
+    ? [
+        `【${pref.name}発】スタンドからどよめきと歓声が交錯した。`,
+        `${upsetRace.winnerPop}番人気の伏兵${upsetRace.winnerName}が直線で鮮やかに抜け出し、`,
+        `単勝${upsetRace.winnerOdds.toFixed(1)}倍の大波乱を演出してみせた。`,
+      ]
+    : [
+        `【${pref.name}発】展開ひとつで激変する${state.trackName}のコース形態。`,
+        `馬場バイアスと脚質を読み切った穴党ファンが万馬券を狙う。`,
+        `次の重賞でも伏兵の激走から目が離せない。`,
+      ];
+  const c2 = [
+    `本日の芝傷みは${state.turf.wear}%・クッション値${state.turf.cushionValue}。`,
+    `場内では名物「${pref.gourmetName}」を片手に万馬券的中を祝う声も。`,
+    `予測不能な名勝負こそが競馬場経営の最大の醍醐味だ。`,
+  ];
+  drawTwoColumnArticle(ctx, 34, 456, contentW, c1, c2);
+}
+
+/**
+ * 4. 累計来場者・歴史的節目号外（1万/5万/10万/50万人突破記念）
+ */
+function renderAttendanceMilestoneEdition(ctx: CanvasRenderingContext2D, w: number, _h: number, state: GameState) {
+  const pref = getPrefectureById(state.prefectureId);
+  const totalAtt = state.history.reduce((s, r) => s + r.attendance, 0);
+  const milestoneLabel =
+    totalAtt >= 500000
+      ? '累計来場50万人突破！'
+      : totalAtt >= 100000
+        ? '累計来場10万人突破！'
+        : totalAtt >= 50000
+          ? '累計来場5万人突破！'
+          : totalAtt >= 10000
+            ? '累計来場1万人突破！'
+            : `累計来場 ${totalAtt.toLocaleString()}人到達！`;
+
+  drawNewspaperMasthead(ctx, w, state, '来場記念特報');
+  drawVerticalHeadlineStrip(ctx, w - 104, 104, 68, 468, milestoneLabel, 'red_white');
+
+  const contentW = w - 154;
+  ctx.fillStyle = '#111111';
+  ctx.font = '900 40px "Noto Sans JP", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`祝・${state.trackName} ${milestoneLabel}`, 34, 148, contentW);
+
+  // 特大記念数字プレート
+  const px = 34;
+  const py = 166;
+  const pw = contentW;
+  const ph = 250;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(px, py, pw, ph);
+  ctx.strokeStyle = '#111111';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(px, py, pw, ph);
+  ctx.fillStyle = '#123c27';
+  ctx.fillRect(px, py, pw, 38);
+  ctx.fillStyle = '#fde68a';
+  ctx.font = '900 17px "JetBrains Mono", "Noto Sans JP", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`OFFICIAL ATTENDANCE MILESTONE // ${state.meetingCount} MEETINGS HELD`, px + pw / 2, py + 26);
+
+  ctx.fillStyle = '#c81414';
+  ctx.font = '900 78px "JetBrains Mono", "Noto Sans JP", sans-serif';
+  ctx.fillText(`${totalAtt.toLocaleString()}人`, px + pw / 2, py + 146, pw - 40);
+
+  ctx.fillStyle = '#111111';
+  ctx.font = '900 20px "Noto Sans JP", sans-serif';
+  ctx.fillText(
+    `${pref.name}の新たなシンボルへ！名物「${pref.gourmetName}」も大好評`,
+    px + pw / 2,
+    py + 210,
+    pw - 40,
+  );
+
+  const c1 = [
+    `【${pref.name}発】開業以来、地域とともに歩んできた${state.trackName}が、`,
+    `ついに累計来場者数${totalAtt.toLocaleString()}人（全${state.meetingCount}開催）を突破した。`,
+    `スタンドには家族連れから熱心な競馬ファンまで幅広い層が詰めかけている。`,
+  ];
+  const c2 = [
+    `ご当地グルメ横丁（Lv.${state.facilityLevels.gourmet_street ?? 1}）の「${pref.gourmetName}」は遠征客の定番に。`,
+    `現在のJRA認定スコアは${state.accreditation.total}pt、ファン熱気は${state.fanHype}ptへ上昇。`,
+    `地域経済を牽引する「第11の競馬場」の快進撃はまだまだ止まらない。`,
+  ];
+  drawTwoColumnArticle(ctx, 34, 446, contentW, c1, c2);
+}
+
+/**
+ * 5. 新重賞創設・格付け昇格・連覇記念号外
+ */
+function renderPrestigeMilestoneEdition(ctx: CanvasRenderingContext2D, w: number, _h: number, state: GameState) {
+  const pref = getPrefectureById(state.prefectureId);
+  const milestone = getCurrentMilestone(state.accreditation.total);
+  const createdGraded = Object.values(state.customRaces).filter(
+    (r) => r.created && state.accreditation.total >= r.unlockScore,
+  );
+
+  drawNewspaperMasthead(ctx, w, state, '格付・重賞特報');
+  drawVerticalHeadlineStrip(ctx, w - 104, 104, 68, 468, `${milestone.badge}達成`, 'black_yellow');
+
+  const contentW = w - 154;
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(34, 108, contentW, 290);
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(42, 116, contentW - 16, 274);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#facc15';
+  ctx.font = '900 15px "JetBrains Mono", monospace';
+  ctx.fillText('JRA ACCREDITATION & GRADED PRESTIGE EXTRA', 34 + contentW / 2, 152);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 44px "Noto Sans JP", sans-serif';
+  ctx.fillText(milestone.tierName, 34 + contentW / 2, 214, contentW - 60);
+
+  ctx.fillStyle = '#93c5fd';
+  ctx.font = '900 26px "JetBrains Mono", "Noto Sans JP", sans-serif';
+  ctx.fillText(`JRA認定スコア ${state.accreditation.total} / 1000 pt`, 34 + contentW / 2, 264);
+
+  const raceSummary =
+    createdGraded.length > 0
+      ? `主催オリジナル重賞：${createdGraded.map((r) => `${r.gradeLabel} ${r.name}`).join(' ／ ')}`
+      : '認定150pt到達で初のオリジナルGIII創設が解禁！';
+  ctx.fillStyle = '#fde68a';
+  ctx.font = 'bold 16px "Noto Sans JP", sans-serif';
+  ctx.fillText(raceSummary, 34 + contentW / 2, 326, contentW - 60);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '13px "Noto Sans JP", sans-serif';
+  ctx.fillText(`${pref.name}・${state.trackName} ／ ${milestone.unlocked}`, 34 + contentW / 2, 364, contentW - 60);
+
+  const c1 = [
+    `【${pref.name}発】${state.trackName}の格付けが「${milestone.tierName}」へ到達した。`,
+    `認定スコア${state.accreditation.total}ptは全国の関係者・ファンから高く評価された証だ。`,
+    `オリジナル重賞戦線の充実とともに、東西のスター馬が続々と遠征している。`,
+  ];
+  const c2 = [
+    `現在の解放済み重賞枠は${createdGraded.length}競走。前哨戦戦略で売上も拡大中。`,
+    `最終目標の国際GI開催場（850pt）へ向け、馬場品質と設備投資の真価が問われる。`,
+    `歴史に名を残す名馬と名勝負が、いまこのターフから生まれようとしている。`,
+  ];
+  drawTwoColumnArticle(ctx, 34, 434, contentW, c1, c2);
+}
+
+/**
+ * 1200x630 (OGP標準サイズ) 本格スポーツ新聞「号外」PNGジェネレーター（6パターン完全描き分け）
  */
 export function renderExtraNewspaperCanvas(
   canvas: HTMLCanvasElement,
@@ -1012,8 +1239,14 @@ export function renderExtraNewspaperCanvas(
 
   if (mode === 'latest_race') {
     renderLatestRaceEdition(ctx, w, h, state);
+  } else if (mode === 'upset_special') {
+    renderUpsetSpecialEdition(ctx, w, h, state);
   } else if (mode === 'record_hof') {
     renderRecordHofEdition(ctx, w, h, state);
+  } else if (mode === 'attendance_milestone') {
+    renderAttendanceMilestoneEdition(ctx, w, h, state);
+  } else if (mode === 'prestige_milestone') {
+    renderPrestigeMilestoneEdition(ctx, w, h, state);
   } else {
     renderAnnualReportEdition(ctx, w, h, state);
   }

@@ -80,9 +80,12 @@ export const ExtraNewspaperView: React.FC<ExtraNewspaperViewProps> = ({ state, o
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {(
               [
-                { id: 'latest_race', label: '最新レース号外' },
-                { id: 'record_hof', label: 'レコード・殿堂馬号外' },
-                { id: 'annual_report', label: '年間決算・経営総括' },
+                { id: 'latest_race', label: '① 重賞・最新V' },
+                { id: 'upset_special', label: '② 大波乱特報' },
+                { id: 'record_hof', label: '③ レコード・殿堂馬' },
+                { id: 'attendance_milestone', label: '④ 来場者節目' },
+                { id: 'prestige_milestone', label: '⑤ 重賞創設・昇格' },
+                { id: 'annual_report', label: '⑥ 年間決算' },
               ] as const
             ).map((m) => (
               <button

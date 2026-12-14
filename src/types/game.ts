@@ -190,14 +190,16 @@ export interface PLStatement {
     gourmetAndGoods: number; // ご当地グルメ・物販
     mediaAndSponsor: number; // 放映権・スポンサー料
     altGiBonus: number; // 代替GI誘致ボーナス
+    jraPrizeSubsidy?: number; // JRA開催交付金・賞金補助（総賞金の65%をJRA/スポンサーが拠出・参考表示）
     total: number;
   };
   expenses: {
-    prizeBurden: number; // 賞金負担
+    prizeBurden: number; // 賞金自己負担（総賞金の35%・馬主協賛割引後）
     turfMaintenance: number; // 馬場・芝養生費
     facilityFixed: number; // 施設維持費（固定費）
     staffAndOps: number; // 人件費・開催運営費
-    loanRepayment: number; // 融資返済
+    loanRepayment: number; // 大物馬主つなぎ融資返済
+    bankLoanRepayment?: number; // 銀行戦略ローン元利返済
     total: number;
   };
   operatingProfit: number; // 営業損益
@@ -252,6 +254,18 @@ export interface CourseRecordEntry {
   holderName: string;
   year: number;
   month: number;
+}
+
+export interface ActiveBankLoan {
+  planId: string;
+  label: string;
+  principalMan: number;
+  totalRepayMan: number;
+  remainingMan: number;
+  repayPerMeetingMan: number;
+  remainingInstallments: number;
+  totalInstallments: number;
+  interestRatePct: number;
 }
 
 export interface RaceChampionRecord {
@@ -328,6 +342,7 @@ export interface GameState {
   wallet: number; // オーナー私財（個人資産）
   ownerBridgeDebt: number; // 大物馬主からの無利子つなぎ融資残高
   repayPerMeeting: number;
+  bankLoan?: ActiveBankLoan | null; // 銀行融資（競馬場開発戦略ローン）
   dividendPolicy: DividendPolicyId;
   admissionPlan: AdmissionPlanId;
 
@@ -358,6 +373,7 @@ export interface GameState {
   // NPC・履歴・レコード
   npcs: Record<NpcId, NpcState>;
   lastVipPartyYm?: string; // "year-month" 形式で月1回制限管理
+  lastNpcFreeTalkWeek?: Partial<Record<NpcId, string>>; // "year-month-week" 形式で無料会話の週1回親密度+10%を管理
   npcEventLogs?: NpcEventLogItem[];
   lastPL: PLStatement | null;
   cashHistory: number[];

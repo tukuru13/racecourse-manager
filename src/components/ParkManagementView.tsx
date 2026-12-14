@@ -182,7 +182,7 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
             </strong>
             {program.isTrialBonus && (
               <span className="tag-pill" style={{ background: '#1e3a8a', color: '#fde68a', border: '1px solid #c49d40' }}>
-                ★GIトライアル前哨戦ボーナス発動
+                ★{program.trialTargetGiName ? `${program.trialTargetGiName} ` : 'GI'}前哨戦ボーナス(+25%・有力馬UP)
               </span>
             )}
             {raceDrama.badgeText && (

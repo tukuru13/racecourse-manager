@@ -8,6 +8,7 @@ import {
 } from '../data/presetsAndMaster';
 import {
   type ActiveMeetingProgram,
+  BANK_LOAN_PLANS,
   calculateMeetingPL,
   calculateTotalFixedMaintenance,
   canRequestBridgeLoan,
@@ -33,6 +34,8 @@ interface FacilitiesFinanceViewProps {
   onBuildMonument: (monumentId: string) => void;
   onInjectWallet: (amountMan: number) => void;
   onRequestBridgeLoan: () => void;
+  onTakeBankLoan: (planId: string) => void;
+  onRepayBankLoanEarly: () => void;
   onChangeDividend: (policy: DividendPolicyId) => void;
   onChangeAdmission: (plan: AdmissionPlanId) => void;
   onChangeTurfPolicy: (policy: TurfPolicyId) => void;
@@ -46,6 +49,8 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
   onBuildMonument,
   onInjectWallet,
   onRequestBridgeLoan,
+  onTakeBankLoan,
+  onRepayBankLoanEarly,
   onChangeDividend,
   onChangeAdmission,
   onChangeTurfPolicy,
@@ -149,28 +154,133 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
               {state.ownerBridgeDebt > 0 && `（今後の黒字開催から上限 ${formatManYen(state.repayPerMeeting)} ずつ自動分割返済）`}
             </div>
 
-            {/* 法人キャッシュ推移ミニチャート（警戒ライン付き） */}
-            {state.cashHistory.length >= 2 && (() => {
-              const vals = state.cashHistory;
-              const minV = Math.min(0, ...vals);
-              const maxV = Math.max(2500, ...vals);
-              const span = Math.max(100, maxV - minV);
-              const pts = vals
-                .map((v, i) => {
-                  const x = (i / (vals.length - 1)) * 280;
-                  const y = 48 - ((v - minV) / span) * 42;
-                  return `${x.toFixed(1)},${y.toFixed(1)}`;
-                })
-                .join(' ');
-              const zeroY = 48 - ((0 - minV) / span) * 42;
+            {/* 経営財務チャート（開催ごとの黒字緑/赤字赤 収支棒グラフ ＋ 法人キャッシュ残高折れ線 ＋ 目盛り） */}
+            {(() => {
+              const cashPts = state.cashHistory.slice(-12);
+              const plBars = state.history.slice(0, 12).reverse();
+              const W = 320;
+              const H = 108;
+              const padL = 46;
+              const padR = 10;
+              const padT = 12;
+              const padB = 18;
+              const plotW = W - padL - padR;
+              const plotH = H - padT - padB;
+
+              const minCash = Math.min(0, ...cashPts, -200);
+              const maxCash = Math.max(5000, ...cashPts);
+              const cashSpan = Math.max(500, maxCash - minCash);
+              const cashY = (v: number) => padT + plotH - ((v - minCash) / cashSpan) * plotH;
+
+              const maxAbsPl = Math.max(400, ...plBars.map((b) => Math.abs(b.operatingProfit)));
+              const zeroPlY = padT + plotH * 0.62;
+
+              const linePoints =
+                cashPts.length >= 2
+                  ? cashPts
+                      .map((v, i) => {
+                        const x = padL + (i / (cashPts.length - 1)) * plotW;
+                        return `${x.toFixed(1)},${cashY(v).toFixed(1)}`;
+                      })
+                      .join(' ')
+                  : '';
+
               return (
-                <div style={{ background: '#07140d', border: '1px solid #264a36', padding: '6px 8px' }}>
-                  <div className="mono" style={{ fontSize: 10, color: '#86efac', marginBottom: 3 }}>
-                    法人キャッシュ推移（直近{vals.length}回）
+                <div style={{ background: '#07140d', border: '1px solid #264a36', padding: '7px 9px' }}>
+                  <div
+                    className="mono"
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 6,
+                      fontSize: 10,
+                      color: '#cbd5e1',
+                      marginBottom: 4,
+                    }}
+                  >
+                    <strong style={{ color: '#fde68a' }}>📊 経営財務チャート（直近{Math.max(cashPts.length, plBars.length)}回）</strong>
+                    <span>
+                      <span style={{ color: '#4ade80' }}>■黒字</span>{' '}
+                      <span style={{ color: '#f87171' }}>■赤字</span>{' '}
+                      <span style={{ color: '#facc15' }}>━キャッシュ残高</span>
+                    </span>
                   </div>
-                  <svg viewBox="0 0 280 54" style={{ width: '100%', height: 50, display: 'block' }}>
-                    <line x1="0" y1={zeroY} x2="280" y2={zeroY} stroke="#ef4444" strokeDasharray="3 3" strokeWidth="1" />
-                    <polyline fill="none" stroke="#f6d365" strokeWidth="2.2" points={pts} />
+                  <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 104, display: 'block' }}>
+                    {/* 横目盛り線とラベル */}
+                    {[maxCash, Math.round((maxCash + minCash) / 2), 0].map((tickVal, idx) => {
+                      const ty = cashY(tickVal);
+                      return (
+                        <g key={idx}>
+                          <line
+                            x1={padL}
+                            y1={ty}
+                            x2={W - padR}
+                            y2={ty}
+                            stroke={tickVal === 0 ? '#ef4444' : '#1f3b2c'}
+                            strokeDasharray={tickVal === 0 ? '3 3' : undefined}
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={padL - 4}
+                            y={ty + 3}
+                            textAnchor="end"
+                            fill="#94a3b8"
+                            fontSize="8"
+                            fontFamily="JetBrains Mono, monospace"
+                          >
+                            {tickVal >= 10000
+                              ? `${(tickVal / 10000).toFixed(1)}億`
+                              : `${tickVal}万`}
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    {/* 開催ごとの黒字(緑)/赤字(赤) 収支棒グラフ */}
+                    {plBars.map((item, i) => {
+                      const slotW = plotW / Math.max(1, plBars.length);
+                      const bw = Math.max(5, Math.min(14, slotW - 4));
+                      const bx = padL + i * slotW + (slotW - bw) / 2;
+                      const bh = Math.max(2, (Math.abs(item.operatingProfit) / maxAbsPl) * (plotH * 0.42));
+                      const isPos = item.operatingProfit >= 0;
+                      return (
+                        <g key={item.id}>
+                          <rect
+                            x={bx}
+                            y={isPos ? zeroPlY - bh : zeroPlY}
+                            width={bw}
+                            height={bh}
+                            fill={isPos ? 'rgba(74, 222, 128, 0.58)' : 'rgba(248, 113, 113, 0.68)'}
+                          />
+                          <text
+                            x={bx + bw / 2}
+                            y={H - 4}
+                            textAnchor="middle"
+                            fill="#64748b"
+                            fontSize="7.5"
+                            fontFamily="JetBrains Mono, monospace"
+                          >
+                            {item.month}/{item.week}
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    {/* 法人キャッシュ残高 折れ線グラフ */}
+                    {linePoints && (
+                      <polyline fill="none" stroke="#facc15" strokeWidth="2.2" points={linePoints} />
+                    )}
+                    {cashPts.length >= 1 && (
+                      <circle
+                        cx={cashPts.length === 1 ? padL : W - padR}
+                        cy={cashY(cashPts[cashPts.length - 1])}
+                        r="3"
+                        fill="#fef08a"
+                        stroke="#07140d"
+                        strokeWidth="1"
+                      />
+                    )}
                   </svg>
                 </div>
               );
@@ -272,6 +382,94 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* 銀行融資（競馬場開発・戦略ローン） */}
+      <div className={`program-sheet ${mobileSeg !== 'finance' ? 'mobile-seg-hidden' : ''}`}>
+        <div className="sheet-header">
+          <div>
+            <h2 className="sheet-title">🏦 銀行融資（競馬場開発 戦略ローン）</h2>
+            <div style={{ fontSize: 11, color: '#4e5a53', marginTop: 2 }}>
+              設備投資やコース改修を前倒しするための戦略的借入です。毎開催自動で元利均等返済され、資金に余裕があれば一括繰上返済も可能です。
+            </div>
+          </div>
+          {state.bankLoan && (
+            <span className="tag-pill mono" style={{ background: '#7f1d1d', color: '#fef08a' }}>
+              返済中：残高 {formatManYen(state.bankLoan.remainingMan)}（残{state.bankLoan.remainingInstallments}開催）
+            </span>
+          )}
+        </div>
+
+        {state.bankLoan ? (
+          <div className="white-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div>
+                <strong style={{ fontSize: 13 }}>{state.bankLoan.label}</strong>
+                <div className="mono" style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                  元本 {formatManYen(state.bankLoan.principalMan)}（年利 {state.bankLoan.interestRatePct}%） ／ 毎開催返済 {formatManYen(state.bankLoan.repayPerMeetingMan)}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-brass"
+                disabled={state.cash < state.bankLoan.remainingMan}
+                onClick={onRepayBankLoanEarly}
+              >
+                💰 一括繰上返済（{formatManYen(state.bankLoan.remainingMan)}）
+              </button>
+            </div>
+            <div>
+              <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, marginBottom: 3 }}>
+                <span>返済進捗：{state.bankLoan.totalInstallments - state.bankLoan.remainingInstallments} / {state.bankLoan.totalInstallments} 開催</span>
+                <span>残高：{formatManYen(state.bankLoan.remainingMan)}</span>
+              </div>
+              <div style={{ height: 8, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden' }}>
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${Math.min(100, Math.round(((state.bankLoan.totalRepayMan - state.bankLoan.remainingMan) / Math.max(1, state.bankLoan.totalRepayMan)) * 100))}%`,
+                    background: '#15803d',
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="grid-3">
+            {BANK_LOAN_PLANS.map((plan) => {
+              const unlocked = state.accreditation.total >= plan.unlockScore;
+              const totalRepay = Math.round(plan.principalMan * (1 + plan.interestRatePct / 100));
+              const perMeeting = Math.ceil(totalRepay / plan.installments);
+              return (
+                <div key={plan.id} className="white-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 8, opacity: unlocked ? 1 : 0.72 }}>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                      <strong style={{ fontSize: 12.5 }}>{plan.label}</strong>
+                      <span className="tag-pill mono" style={{ background: unlocked ? '#dcfce7' : '#e2e8f0', color: unlocked ? '#14532d' : '#475569', fontSize: 10 }}>
+                        {unlocked ? '借入可' : `🔒 認定${plan.unlockScore}pt`}
+                      </span>
+                    </div>
+                    <div className="mono" style={{ fontSize: 16, fontWeight: 900, color: '#1e3a8a', marginTop: 4 }}>
+                      {formatManYen(plan.principalMan)}
+                    </div>
+                    <div className="mono" style={{ fontSize: 10.5, color: '#334155', marginTop: 2 }}>
+                      {plan.installments}開催返済・年利{plan.interestRatePct}%（約{formatManYen(perMeeting)}/開催）
+                    </div>
+                    <div style={{ fontSize: 11, color: '#475569', marginTop: 4, lineHeight: 1.4 }}>{plan.note}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`btn ${unlocked ? 'btn-turf' : 'btn-outline'}`}
+                    disabled={!unlocked}
+                    onClick={() => onTakeBankLoan(plan.id)}
+                  >
+                    {unlocked ? `${formatManYen(plan.principalMan)} を借り入れる` : `認定${plan.unlockScore}ptで解放`}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* コース大規模改修（シングルループ芝＋内ダート） */}
@@ -468,8 +666,16 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
                   +{formatManYen(pl.revenue.mediaAndSponsor + pl.revenue.altGiBonus)}
                 </td>
               </tr>
+              <tr style={{ background: '#f8fafc' }}>
+                <td style={{ color: '#0f766e', fontSize: 11 }}>
+                  （参考）JRA開催交付金・賞金補助（総賞金の65%拠出）
+                </td>
+                <td className="mono" style={{ textAlign: 'right', color: '#0f766e', fontWeight: 700, fontSize: 11 }}>
+                  +{formatManYen(pl.revenue.jraPrizeSubsidy ?? 0)}相当
+                </td>
+              </tr>
               <tr>
-                <td>開催賞金負担</td>
+                <td>開催賞金 自己負担（総賞金の35%・馬主協賛後）</td>
                 <td className="mono" style={{ textAlign: 'right', color: '#b41e1e' }}>
                   -{formatManYen(pl.expenses.prizeBurden)}
                 </td>
@@ -481,9 +687,9 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
                 </td>
               </tr>
               <tr>
-                <td>人件費・運営費・融資返済</td>
+                <td>人件費・運営費・融資返済（銀行＋つなぎ）</td>
                 <td className="mono" style={{ textAlign: 'right', color: '#b41e1e' }}>
-                  -{formatManYen(pl.expenses.staffAndOps + pl.expenses.loanRepayment)}
+                  -{formatManYen(pl.expenses.staffAndOps + pl.expenses.loanRepayment + (pl.expenses.bankLoanRepayment ?? 0))}
                 </td>
               </tr>
               <tr style={{ background: '#eef5f0', fontWeight: 900 }}>

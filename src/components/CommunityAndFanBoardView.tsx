@@ -18,7 +18,7 @@ interface CommunityAndFanBoardViewProps {
   onHostVipParty: (npcId: NpcId) => void;
   onRequestBridgeLoan: () => void;
   onOpenExtraTab: () => void;
-  onNpcTalked?: () => void;
+  onNpcTalked?: (npcId: NpcId) => void;
 }
 
 const OWNER_POST_TEMPLATES = [
@@ -166,11 +166,26 @@ export const CommunityAndFanBoardView: React.FC<CommunityAndFanBoardViewProps> =
                       className="pixel-canvas"
                       style={{ width: 60, height: 60, objectFit: 'cover', border: '2px solid #c49d40', flexShrink: 0 }}
                     />
-                    <div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 10, fontWeight: 800, color: '#14532d' }}>{npc.title}</div>
                       <div style={{ fontWeight: 900, fontSize: 14 }}>{npc.name}</div>
                       <div className="mono" style={{ fontSize: 11, fontWeight: 800, color: '#b45309' }}>
-                        親密度 Lv.{npc.intimacyLv} / 5 ({npc.intimacyExp}%)
+                        親密度 Lv.{npc.intimacyLv} / 5 {isMax ? '（MAX）' : `(${npc.intimacyExp}%)`}
+                      </div>
+                      {/* 視覚的な親密度プログレスバー＆次Lv解放特典 */}
+                      <div style={{ height: 7, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden', marginTop: 4 }}>
+                        <div
+                          style={{
+                            height: '100%',
+                            width: `${isMax ? 100 : Math.min(100, npc.intimacyExp)}%`,
+                            background: isMax ? '#facc15' : 'linear-gradient(90deg, #16a34a, #eab308)',
+                          }}
+                        />
+                      </div>
+                      <div style={{ fontSize: 10, color: '#475569', marginTop: 3, lineHeight: 1.35 }}>
+                        {isMax
+                          ? '★ 最高ランク到達済（全特典フル発動）'
+                          : `Lv.${npc.intimacyLv + 1} まであと ${Math.max(0, 100 - npc.intimacyExp)}%（次特典：${master.perksByLevel[npc.intimacyLv]}）`}
                       </div>
                     </div>
                   </div>
@@ -200,10 +215,12 @@ export const CommunityAndFanBoardView: React.FC<CommunityAndFanBoardViewProps> =
                     className="btn btn-turf"
                     onClick={() => {
                       setDialogueState({ open: true, npcId: id, vipPartyMode: false });
-                      onNpcTalked?.();
+                      onNpcTalked?.(id);
                     }}
                   >
-                    💬 相談・会話する（無料）
+                    {!isMax && state.lastNpcFreeTalkWeek?.[id] !== `${state.year}-${state.month}-${state.week}`
+                      ? '💬 相談・会話する（無料・親密度+10%）'
+                      : '💬 相談・会話する（無料）'}
                   </button>
                   <button
                     type="button"

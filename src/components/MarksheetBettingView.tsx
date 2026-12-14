@@ -35,8 +35,6 @@ const WAKU_STYLES: Record<number, { bg: string; fg: string; border?: string }> =
   8: { bg: '#db2777', fg: '#ffffff' },
 };
 
-const STAKE_OPTIONS_MAN = [1, 5, 10, 20, 50] as const;
-
 function formatFormBadge(form: -1 | 0 | 1 | 2): { text: string; color: string } {
   if (form === 2) return { text: '↑絶好', color: '#b41e1e' };
   if (form === 1) return { text: '↗好調', color: '#15803d' };
@@ -177,8 +175,12 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
     return list;
   }, [state.currentField]);
 
+  const MAX_RACE_BET_MAN = 1000;
+  const alreadyBetMan = state.activeTickets.reduce((s, t) => s + t.stakeMan, 0);
+  const remainingCapMan = Math.max(0, MAX_RACE_BET_MAN - alreadyBetMan);
   const totalOrderMan = expandedCombos.length * stakePerComboMan;
-  const canBetThisWeek = program.isScheduledMeeting && program.isGraded && !state.meetingSettledThisWeek && !isRacing;
+  const overCap = totalOrderMan > remainingCapMan;
+  const canBetThisWeek = program.isScheduledMeeting && !state.meetingSettledThisWeek && !isRacing;
   const insider = useMemo(() => buildNpcInsiderReport(state), [state]);
   const raceDrama = useMemo(() => detectRaceDrama(state, program), [state, program]);
   const todayBias = useMemo(
@@ -188,7 +190,7 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
   const cvLabel = getCushionStatusLabel(state.turf.cushionValue);
 
   const handleConfirmPurchase = () => {
-    if (!canBetThisWeek || expandedCombos.length === 0 || state.wallet < totalOrderMan) return;
+    if (!canBetThisWeek || expandedCombos.length === 0 || state.wallet < totalOrderMan || overCap) return;
     const now = Date.now();
     const created: BetTicket[] = expandedCombos.map((ids, idx) => ({
       id: `tk_${now}_${idx}`,
@@ -507,20 +509,33 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
             </div>
           ) : state.meetingSettledThisWeek ? (
             <div style={{ background: '#f1f5f9', border: '1px solid #94a3b8', padding: 14, fontSize: 12 }}>
-              今週のレースは確定済みです。次の重賞開催日にオーナー私財で馬券を購入できます。
-            </div>
-          ) : !program.isGraded ? (
-            <div style={{ background: '#f1f5f9', border: '1px solid #94a3b8', padding: 14, fontSize: 12, lineHeight: 1.5 }}>
-              <strong style={{ color: '#1e293b' }}>🔒 平場・特別戦（OP以下）は馬券購入対象外です</strong>
-              <div style={{ marginTop: 4, color: '#475569' }}>
-                オーナー私財による馬券投票は <strong>オリジナル重賞（GIII以上・代替GI）</strong> の開催週のみ解禁されます。
-                {state.accreditation.total < 150
-                  ? `（まずは認定スコア 150pt 到達で GIII 枠を解放しましょう！現在 ${state.accreditation.total}pt）`
-                  : '（「🏆 次の重賞日」ボタンで重賞開催週へ直行できます）'}
-              </div>
+              今週のレースは確定済みです。次の開催日にオーナー私財で馬券を購入できます。
             </div>
           ) : (
             <>
+              <div
+                style={{
+                  padding: '6px 10px',
+                  background: program.isGraded ? '#fef3c7' : '#ecfdf5',
+                  border: program.isGraded ? '1.5px solid #d97706' : '1px solid #86efac',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  color: program.isGraded ? '#92400e' : '#14532d',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 4,
+                }}
+              >
+                <span>
+                  {program.isGraded
+                    ? `🏆 ${program.gradeLabel} 重賞特別発売中（全国注目度・配当期待UP！）`
+                    : `🎫 ${program.gradeLabel} 特別競走マークシート発売中`}
+                </span>
+                <span className="mono">
+                  1R上限 ¥1,000万（残枠 {formatManYen(remainingCapMan)}）
+                </span>
+              </div>
               {/* 1. 式別 */}
               <div>
                 <div style={{ fontSize: 11, fontWeight: 800, color: '#165b33', marginBottom: 4 }}>
@@ -687,29 +702,52 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
                 )}
               </div>
 
-              {/* 4. 1点あたり購入額 */}
+              {/* 4. 1点あたり購入額（+1万 / +10万 / +100万 / 上限¥1,000万） */}
               <div>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#165b33', marginBottom: 4 }}>
-                  3. 1点あたりの購入額（オーナー私財 / 100円単位換算口数）
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, fontWeight: 800, color: '#165b33', marginBottom: 4 }}>
+                  <span>3. 1点あたりの購入額（現在：{formatManYen(stakePerComboMan)}）</span>
+                  <button
+                    type="button"
+                    className="btn btn-outline mono"
+                    style={{ minHeight: 22, padding: '1px 7px', fontSize: 10 }}
+                    onClick={() => setStakePerComboMan(1)}
+                  >
+                    ¥1万に戻す
+                  </button>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 4 }}>
-                  {STAKE_OPTIONS_MAN.map((st) => (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
+                  {([1, 10, 100] as const).map((delta) => (
                     <button
-                      key={st}
+                      key={delta}
                       type="button"
-                      onClick={() => setStakePerComboMan(st)}
+                      onClick={() => {
+                        const maxPerCombo = Math.max(1, Math.floor(Math.min(state.wallet, remainingCapMan) / Math.max(1, expandedCombos.length || 1)));
+                        setStakePerComboMan((cur) => Math.min(maxPerCombo, Math.min(1000, cur + delta)));
+                      }}
                       className="btn mono"
                       style={{
                         padding: '6px 2px',
                         fontSize: 11,
-                        background: stakePerComboMan === st ? '#165b33' : '#ffffff',
-                        color: stakePerComboMan === st ? '#ffffff' : '#165b33',
+                        background: '#ffffff',
+                        color: '#165b33',
                         borderColor: '#165b33',
                       }}
                     >
-                      ¥{st}万
+                      +¥{delta}万
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const combos = Math.max(1, expandedCombos.length || 1);
+                      const maxTotal = Math.min(state.wallet, remainingCapMan);
+                      setStakePerComboMan(Math.max(1, Math.floor(maxTotal / combos)));
+                    }}
+                    className="btn btn-brass mono"
+                    style={{ padding: '6px 2px', fontSize: 10.5 }}
+                  >
+                    上限(¥1,000万)
+                  </button>
                 </div>
               </div>
 
@@ -741,12 +779,14 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
                 type="button"
                 className="btn btn-brass"
                 style={{ width: '100%', padding: '10px 14px', fontSize: 13 }}
-                disabled={expandedCombos.length === 0 || state.wallet < totalOrderMan}
+                disabled={expandedCombos.length === 0 || state.wallet < totalOrderMan || overCap}
                 onClick={handleConfirmPurchase}
               >
-                {state.wallet < totalOrderMan
-                  ? `オーナー私財が不足しています（必要 ${formatManYen(totalOrderMan)}）`
-                  : `✓ マークシートを確定・購入する（${expandedCombos.length}点 / ${formatManYen(totalOrderMan)}）`}
+                {overCap
+                  ? `1レース購入上限（¥1,000万）を超過しています（残枠 ${formatManYen(remainingCapMan)}）`
+                  : state.wallet < totalOrderMan
+                    ? `オーナー私財が不足しています（必要 ${formatManYen(totalOrderMan)}）`
+                    : `✓ マークシートを確定・購入する（${expandedCombos.length}点 / ${formatManYen(totalOrderMan)}）`}
               </button>
             </>
           )}

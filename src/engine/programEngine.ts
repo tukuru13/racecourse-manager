@@ -8,35 +8,66 @@ export interface TrialEvaluation {
   weeksBefore: number | null;
 }
 
+export interface MajorJraGiSlot {
+  name: string;
+  month: number;
+  week: 1 | 2 | 3 | 4;
+  surface: SurfaceType;
+}
+
 /**
- * 春・秋の主要GIの 3〜4週前 に同条件（芝/ダート一致＆距離±400m以内）の GII を配置しているか判定
+ * 年間主要JRA GIカレンダー（前哨戦・トライアル判定の基準）
+ */
+export const MAJOR_JRA_GIS: MajorJraGiSlot[] = [
+  { name: 'フェブラリーS', month: 2, week: 3, surface: 'dirt' },
+  { name: '高松宮記念', month: 3, week: 4, surface: 'turf' },
+  { name: '大阪杯', month: 4, week: 1, surface: 'turf' },
+  { name: '桜花賞', month: 4, week: 2, surface: 'turf' },
+  { name: '皐月賞', month: 4, week: 3, surface: 'turf' },
+  { name: '天皇賞（春）', month: 5, week: 1, surface: 'turf' },
+  { name: 'NHKマイルC', month: 5, week: 2, surface: 'turf' },
+  { name: 'ヴィクトリアマイル', month: 5, week: 3, surface: 'turf' },
+  { name: 'オークス', month: 5, week: 3, surface: 'turf' },
+  { name: '日本ダービー', month: 5, week: 4, surface: 'turf' },
+  { name: '安田記念', month: 6, week: 1, surface: 'turf' },
+  { name: '宝塚記念', month: 6, week: 4, surface: 'turf' },
+  { name: 'スプリンターズS', month: 9, week: 4, surface: 'turf' },
+  { name: '秋華賞', month: 10, week: 3, surface: 'turf' },
+  { name: '菊花賞', month: 10, week: 4, surface: 'turf' },
+  { name: '天皇賞（秋）', month: 10, week: 4, surface: 'turf' },
+  { name: 'エリザベス女王杯', month: 11, week: 2, surface: 'turf' },
+  { name: 'マイルCS', month: 11, week: 3, surface: 'turf' },
+  { name: 'ジャパンC', month: 11, week: 4, surface: 'turf' },
+  { name: 'チャンピオンズC', month: 12, week: 1, surface: 'dirt' },
+  { name: '有馬記念', month: 12, week: 4, surface: 'turf' },
+];
+
+/**
+ * 主要JRA GIの 1〜4週前 に同馬場（芝/ダート一致）のオリジナル重賞を配置しているか正確に判定
  */
 export function evaluateG2TrialSynergy(
   race: Pick<CustomGradedRace, 'grade' | 'surface' | 'distance' | 'month' | 'week'>,
 ): TrialEvaluation {
-  if (race.grade !== 'G2') {
-    return { isTrial: false, targetGiName: null, weeksBefore: null };
-  }
-
   const raceGlobalWeek = (race.month - 1) * 4 + (race.week - 1);
 
-  for (const cal of EXISTING_CALENDAR) {
-    const isMajorGi = cal.majorRaceName.includes('GI');
-    if (!isMajorGi) continue;
-    const giGlobalWeek = (cal.month - 1) * 4 + (cal.busyWeek - 1);
+  let bestMatch: { name: string; diff: number } | null = null;
+  for (const gi of MAJOR_JRA_GIS) {
+    if (gi.surface !== race.surface) continue;
+    const giGlobalWeek = (gi.month - 1) * 4 + (gi.week - 1);
     const diffWeeks = (giGlobalWeek - raceGlobalWeek + 48) % 48;
-
-    if (
-      (diffWeeks === 3 || diffWeeks === 4) &&
-      cal.majorSurface === race.surface &&
-      Math.abs(cal.majorDistance - race.distance) <= 400
-    ) {
-      return {
-        isTrial: true,
-        targetGiName: cal.majorRaceName,
-        weeksBefore: diffWeeks,
-      };
+    if (diffWeeks >= 1 && diffWeeks <= 4) {
+      if (!bestMatch || Math.abs(diffWeeks - 3) < Math.abs(bestMatch.diff - 3)) {
+        bestMatch = { name: gi.name, diff: diffWeeks };
+      }
     }
+  }
+
+  if (bestMatch) {
+    return {
+      isTrial: true,
+      targetGiName: bestMatch.name,
+      weeksBefore: bestMatch.diff,
+    };
   }
 
   return { isTrial: false, targetGiName: null, weeksBefore: null };

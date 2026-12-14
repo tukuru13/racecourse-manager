@@ -472,4 +472,83 @@ export function renderLiveRaceBroadcast(
 
   // 画面左下に固定ミニオーバルレーダーを描画
   drawCornerMiniRadar(ctx, w, h, session, state);
+
+  // テレビ競馬中継風 リアルタイム通過順バー（1〜5位：枠色ゼッケン＋馬名＋馬身差）
+  ctx.save();
+  const top5 = sortedByRank.slice(0, 5);
+  const barY = inFinal200 ? 58 : 10;
+  const chipW = 136;
+  const chipH = 26;
+  const startX = Math.max(8, Math.round((w - (top5.length * (chipW + 4) - 4)) / 2));
+
+  top5.forEach((item, idx) => {
+    const cx = startX + idx * (chipW + 4);
+    const e = item.runner.entry;
+    const wc = WAKU_COLORS[e.waku] ?? '#ffffff';
+    const numCol = e.waku === 1 || e.waku === 5 ? '#111111' : '#ffffff';
+    const gapM = Math.max(0, ((leadProgNow - item.runner.progress) / 100) * session.program.distance);
+    const gapLabel =
+      idx === 0
+        ? '先頭'
+        : gapM < 0.7
+          ? 'ハナ'
+          : gapM < 1.6
+            ? 'クビ'
+            : gapM < 2.6
+              ? '1/2'
+              : `${(gapM / 2.4).toFixed(1)}馬身`;
+
+    ctx.fillStyle = idx === 0 ? 'rgba(12, 34, 22, 0.94)' : 'rgba(8, 16, 12, 0.88)';
+    ctx.fillRect(cx, barY, chipW, chipH);
+    ctx.strokeStyle = idx === 0 ? '#facc15' : '#2d5a41';
+    ctx.lineWidth = idx === 0 ? 1.8 : 1;
+    ctx.strokeRect(cx, barY, chipW, chipH);
+
+    // 順位
+    ctx.fillStyle = idx === 0 ? '#facc15' : '#94a3b8';
+    ctx.font = '900 10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(idx + 1), cx + 9, barY + 16.5);
+
+    // 正式JRA枠色ゼッケン
+    ctx.fillStyle = wc;
+    ctx.fillRect(cx + 18, barY + 4, 16, 18);
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx + 18, barY + 4, 16, 18);
+    ctx.fillStyle = numCol;
+    ctx.font = '900 10.5px "JetBrains Mono", monospace';
+    ctx.fillText(String(e.waku), cx + 26, barY + 16.5);
+
+    // 馬名＋馬身差
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 9.5px "BIZ UDPGothic", sans-serif';
+    ctx.fillText(e.name, cx + 38, barY + 12, chipW - 42);
+    ctx.fillStyle = idx === 0 ? '#fde68a' : '#86efac';
+    ctx.font = 'bold 8.5px "JetBrains Mono", monospace';
+    ctx.fillText(gapLabel, cx + 38, barY + 22.5, chipW - 42);
+  });
+
+  // 画面下部：太字・高コントラストの実況字幕テロップ（ミニレーダーと干渉しない右寄りワイド帯）
+  const subX = 112;
+  const subW = w - subX - 10;
+  const subH = 30;
+  const subY = h - subH - 8;
+  ctx.fillStyle = 'rgba(5, 12, 8, 0.92)';
+  ctx.fillRect(subX, subY, subW, subH);
+  ctx.strokeStyle = '#c49d40';
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(subX, subY, subW, subH);
+  ctx.fillStyle = '#c81414';
+  ctx.fillRect(subX + 4, subY + 5, 44, 20);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 10px "BIZ UDPGothic", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('実況', subX + 26, subY + 18.5);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fefce8';
+  ctx.font = '900 12.5px "BIZ UDPGothic", sans-serif';
+  ctx.fillText(session.commentary, subX + 56, subY + 19.5, subW - 66);
+  ctx.restore();
 }

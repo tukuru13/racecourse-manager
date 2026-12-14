@@ -189,7 +189,7 @@ export const AnnualProgramBoard: React.FC<AnnualProgramBoardProps> = ({
                             style={{ background: '#1e3a8a', color: '#fde68a', fontSize: 10 }}
                             title={exactTrial.targetGiName ? `${exactTrial.targetGiName}の${exactTrial.weeksBefore}週前トライアル` : undefined}
                           >
-                            ★GI前哨戦ボーナス(+24%)
+                            ★{exactTrial.targetGiName ? `${exactTrial.targetGiName} ` : 'GI'}前哨戦ボーナス(+25%・有力馬UP)
                           </span>
                         )}
                         {isOpenWin && (

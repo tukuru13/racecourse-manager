@@ -426,6 +426,17 @@ export function settleCompletedLiveSession(
   const nextCash = state.cash + pl.netCashChange;
   const nextWallet = state.wallet + pl.ownerSalaryPaid + betPayoutMan;
   const nextDebt = Math.max(0, state.ownerBridgeDebt - pl.expenses.loanRepayment);
+  const bankPay = pl.expenses.bankLoanRepayment ?? 0;
+  const nextBankLoan =
+    state.bankLoan && bankPay > 0
+      ? state.bankLoan.remainingMan - bankPay <= 0
+        ? null
+        : {
+            ...state.bankLoan,
+            remainingMan: Math.max(0, state.bankLoan.remainingMan - bankPay),
+            remainingInstallments: Math.max(0, state.bankLoan.remainingInstallments - 1),
+          }
+      : state.bankLoan ?? null;
 
   // 馬場傷み更新
   const nextTurf = applyPostRaceTurfWear(state, prog.surface);
@@ -569,6 +580,7 @@ export function settleCompletedLiveSession(
     wallet: nextWallet,
     ownerBridgeDebt: nextDebt,
     repayPerMeeting: nextDebt === 0 ? 0 : state.repayPerMeeting,
+    bankLoan: nextBankLoan,
     turf: nextTurf,
     accreditation: nextAccreditation,
     cumulativeGradedPoints: nextCumGraded,

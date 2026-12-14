@@ -18,6 +18,46 @@ import type {
 } from '../types/game';
 import { evaluateG2TrialSynergy } from './programEngine';
 
+export interface BankLoanPlan {
+  id: string;
+  label: string;
+  principalMan: number;
+  installments: number;
+  interestRatePct: number;
+  unlockScore: number;
+  note: string;
+}
+
+export const BANK_LOAN_PLANS: BankLoanPlan[] = [
+  {
+    id: 'dev_2000',
+    label: '地方創生・設備導入ローン',
+    principalMan: 2000,
+    installments: 12,
+    interestRatePct: 3.5,
+    unlockScore: 0,
+    note: '開業直後から利用可能。グルメ横丁・排水設備の先行投資に最適。',
+  },
+  {
+    id: 'dev_5000',
+    label: '重賞開催場・拡張融資',
+    principalMan: 5000,
+    installments: 20,
+    interestRatePct: 4.0,
+    unlockScore: 150,
+    note: '認定150pt（GIII解放）で利用可能。スタンド増築や直通駅デッキ整備向け。',
+  },
+  {
+    id: 'dev_10000',
+    label: '国際GI大型開発シンジケートローン',
+    principalMan: 10000,
+    installments: 24,
+    interestRatePct: 4.5,
+    unlockScore: 350,
+    note: '認定350pt（GII解放）で利用可能。国際検疫厩舎や大型スタンド改修向け。',
+  },
+];
+
 export interface ActiveMeetingProgram {
   isScheduledMeeting: boolean;
   slotKey: GradedSlotKey | null;
@@ -32,16 +72,11 @@ export interface ActiveMeetingProgram {
   mediaSponsorBase: number;
   calendarClash: 'clash' | 'open_window' | 'normal';
   isTrialBonus: boolean;
+  trialTargetGiName?: string | null;
 }
 
 export function isTrialConditionMet(race: CustomGradedRace): boolean {
-  if (race.grade !== 'G2') return false;
-  if (evaluateG2TrialSynergy(race).isTrial) return true;
-  const cal = EXISTING_CALENDAR.find((c) => c.month === race.month);
-  if (!cal || !cal.trialTargetName || !cal.trialSurface || !cal.trialDistanceRange) return false;
-  if (race.surface !== cal.trialSurface) return false;
-  const [minD, maxD] = cal.trialDistanceRange;
-  return race.distance >= minD && race.distance <= maxD && race.week <= 2;
+  return evaluateG2TrialSynergy(race).isTrial;
 }
 
 /**
@@ -91,7 +126,8 @@ export function getActiveMeetingProgram(state: GameState): ActiveMeetingProgram 
       }
       const effSurface: SurfaceType = gr.surface === 'dirt' && state.course.hasInnerDirt ? 'dirt' : 'turf';
       const clash = gr.week === cal.busyWeek ? 'clash' : gr.week === cal.recommendedWeek ? 'open_window' : 'normal';
-      const trial = isTrialConditionMet({ ...gr, surface: effSurface });
+      const trialEval = evaluateG2TrialSynergy({ ...gr, surface: effSurface });
+      const trial = trialEval.isTrial;
 
       const econByGrade = {
         G3: { prize: 2600, media: 1450 },
@@ -114,6 +150,7 @@ export function getActiveMeetingProgram(state: GameState): ActiveMeetingProgram 
         mediaSponsorBase: econByGrade.media,
         calendarClash: clash,
         isTrialBonus: trial,
+        trialTargetGiName: trialEval.targetGiName,
       };
     }
   }
@@ -154,16 +191,16 @@ export function calculateTotalFixedMaintenance(facilityLevels: Record<string, nu
 }
 
 /**
- * 休催週でも毎週発生する基本固定運営費・人件費・光熱費・芝維持費（従来の約2.2倍へ引き締め）
+ * 休催週でも毎週発生する基本固定運営費・人件費・芝維持費（適正水準の55%：放置スキップは赤字・通常運営は黒字成長）
  */
 export function calculateOffWeekMaintenance(state: GameState): number {
   const pref = getPrefectureById(state.prefectureId);
   const turfPol = TURF_POLICIES[state.turf.policy];
   const standLv = state.facilityLevels.main_stand ?? 1;
   const fixedFac = calculateTotalFixedMaintenance(state.facilityLevels);
-  const baseStaff = 280 + standLv * 95;
+  const baseStaff = 220 + standLv * 75;
   const turfCost = Math.round(turfPol.costMan * (1 - pref.turfMaintDiscount));
-  return Math.round((fixedFac + baseStaff + turfCost) * 0.95);
+  return Math.round((fixedFac + baseStaff + turfCost) * 0.55);
 }
 
 /**
@@ -237,9 +274,9 @@ export function calculateMeetingPL(state: GameState, program?: ActiveMeetingProg
             : 1.0
       : 1.0;
 
-  // カレンダー編成（裏開催 vs 空き週 vs トライアル前哨戦）
+  // カレンダー編成（裏開催 vs 空き週 vs 主要GI前哨戦ボーナス +25%）
   const clashMult = prog.calendarClash === 'clash' ? 0.80 : prog.calendarClash === 'open_window' ? 1.08 : 1.0;
-  const trialMult = prog.isTrialBonus ? 1.24 : 1.0;
+  const trialMult = prog.isTrialBonus ? 1.25 : 1.0;
 
   // 騎手親密度・記念碑・熱気補正
   const jockeyLv = state.npcs.jockey.intimacyLv;
@@ -302,18 +339,23 @@ export function calculateMeetingPL(state: GameState, program?: ActiveMeetingProg
 
   const admission = Math.round((attendance * adm.priceYen) / 10000);
   const gourmetLv = state.facilityLevels.gourmet_street ?? 1;
-  const gourmetAndGoods = Math.round((attendance * (380 + gourmetLv * 155) * pref.foodMult) / 10000);
+  // 現実的な飲食・ご当地グッズ客単価（1,200〜2,800円 × 設備Lv × 地域グルメ倍率）
+  const perVisitorGourmetYen = 1200 + gourmetLv * 320;
+  const gourmetAndGoods = Math.round((attendance * perVisitorGourmetYen * pref.foodMult) / 10000);
 
   const clockBonus = state.monuments.clock_tower ? 1.12 : 1.0;
   const mediaAndSponsor = Math.round(
-    prog.mediaSponsorBase * pref.sponsorMult * (1 + mediaLv * 0.10) * clockBonus * (prog.isTrialBonus ? 1.18 : 1.0),
+    prog.mediaSponsorBase * pref.sponsorMult * (1 + mediaLv * 0.10) * clockBonus * (prog.isTrialBonus ? 1.22 : 1.0),
   );
   const altGiBonus = prog.isAltGi && state.altGiOffer ? state.altGiOffer.bonusRevenue : 0;
+
+  // JRA開催交付金・賞金補助（総賞金の65%をJRA全国プール・スポンサーが拠出、競馬場自己負担は35%）
+  const jraPrizeSubsidy = Math.round(prog.prizeBurdenBase * 0.65);
 
   const totalRevenue = bettingDeduction + admission + gourmetAndGoods + mediaAndSponsor + altGiBonus;
 
   // === 支出 ===
-  // 大物馬主の重賞賞金協賛（Lv2:-5%, Lv3:-10%, Lv4:-12%, Lv5:-15%）
+  // 賞金自己負担35%に対してさらに大物馬主の重賞賞金協賛割引（最大-15%）
   const ownerLv = state.npcs.owner.intimacyLv;
   const prizeSponsorCut = prog.isGraded
     ? ownerLv >= 5
@@ -326,30 +368,37 @@ export function calculateMeetingPL(state: GameState, program?: ActiveMeetingProg
             ? 0.05
             : 0
     : 0;
-  const prizeBurden = Math.round(prog.prizeBurdenBase * (1 - prizeSponsorCut));
+  const selfPrizeRaw = prog.prizeBurdenBase - jraPrizeSubsidy;
+  const prizeBurden = Math.round(selfPrizeRaw * (1 - prizeSponsorCut));
 
   const turfMaintenance = Math.round(turfPol.costMan * (1 - pref.turfMaintDiscount));
   const facilityFixed = calculateTotalFixedMaintenance(state.facilityLevels);
   const gradedOpsCost =
     prog.grade === 'INTL_G1'
-      ? 1650
+      ? 1450
       : prog.grade === 'G1' || prog.isAltGi
-        ? 1250
+        ? 1050
         : prog.grade === 'G2'
-          ? 650
+          ? 560
           : prog.grade === 'G3'
-            ? 380
+            ? 320
             : 0;
-  const staffAndOps = 280 + standLv * 95 + gradedOpsCost;
+  const staffAndOps = 220 + standLv * 75 + gradedOpsCost;
+
+  // 銀行戦略ローンの元利自動返済（毎開催確実に引き落とし）
+  const bankLoanRepayment =
+    state.bankLoan && state.bankLoan.remainingMan > 0
+      ? Math.min(state.bankLoan.remainingMan, state.bankLoan.repayPerMeetingMan)
+      : 0;
 
   // 黒字開催の余剰利益からのみ無利子つなぎ融資を自動分割返済する
-  const preLoanProfit = totalRevenue - (prizeBurden + turfMaintenance + facilityFixed + staffAndOps);
+  const preLoanProfit = totalRevenue - (prizeBurden + turfMaintenance + facilityFixed + staffAndOps + bankLoanRepayment);
   const loanRepayment =
     state.ownerBridgeDebt > 0 && preLoanProfit > 0
       ? Math.min(state.ownerBridgeDebt, state.repayPerMeeting, preLoanProfit)
       : 0;
 
-  const totalExpenses = prizeBurden + turfMaintenance + facilityFixed + staffAndOps + loanRepayment;
+  const totalExpenses = prizeBurden + turfMaintenance + facilityFixed + staffAndOps + bankLoanRepayment + loanRepayment;
   const operatingProfit = totalRevenue - totalExpenses;
 
   // 黒字開催時のみ役員報酬（配当設定に応じて私財へ移動）
@@ -375,6 +424,7 @@ export function calculateMeetingPL(state: GameState, program?: ActiveMeetingProg
       gourmetAndGoods,
       mediaAndSponsor,
       altGiBonus,
+      jraPrizeSubsidy,
       total: totalRevenue,
     },
     expenses: {
@@ -383,6 +433,7 @@ export function calculateMeetingPL(state: GameState, program?: ActiveMeetingProg
       facilityFixed,
       staffAndOps,
       loanRepayment,
+      bankLoanRepayment,
       total: totalExpenses,
     },
     operatingProfit,
