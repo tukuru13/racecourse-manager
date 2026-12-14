@@ -10,8 +10,92 @@ import type { ActiveMeetingProgram } from '../engine/economyEngine';
 import { buildNpcInsiderReport } from '../engine/fanBoardEngine';
 import { detectRaceDrama } from '../engine/simulationEngine';
 import { computeTodayTrackBias, getCushionStatusLabel } from '../engine/turfEngine';
-import type { BetMode, BetTicket, BetType, GameState, RaceEntry } from '../types/game';
+import type { BetMode, BetTicket, BetType, GameState, PastRunRecord, RaceEntry } from '../types/game';
 import { formatManYen } from './PersistentHudAndNav';
+
+function formatRunClock(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = (sec % 60).toFixed(1).padStart(4, '0');
+  return m > 0 ? `${m}:${s}` : `${s}秒`;
+}
+
+function getFinishBadgeColors(pos: number): { bg: string; fg: string } {
+  if (pos === 1) return { bg: '#d97706', fg: '#ffffff' }; // 金
+  if (pos === 2) return { bg: '#64748b', fg: '#ffffff' }; // 銀
+  if (pos === 3) return { bg: '#9a3412', fg: '#ffffff' }; // 銅
+  return { bg: '#e2e8f0', fg: '#334155' };
+}
+
+const PastRunsPanel: React.FC<{ runs?: PastRunRecord[] }> = ({ runs }) => {
+  if (!runs || runs.length === 0) {
+    return (
+      <div style={{ fontSize: 10.5, color: '#64748b', padding: '4px 0' }}>
+        過去走データなし（初出走）
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {runs.slice(0, 5).map((r, idx) => {
+        const bc = getFinishBadgeColors(r.finishPos);
+        return (
+          <div
+            key={`${r.year}-${r.month}-${r.week}-${idx}`}
+            className="mono"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+              padding: '3px 6px',
+              background: r.isLocal ? '#fefce8' : '#f8fafc',
+              border: r.isLocal ? '1px solid #d97706' : '1px solid #cbd5e1',
+              fontSize: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+              <span
+                style={{
+                  minWidth: 24,
+                  textAlign: 'center',
+                  padding: '1px 4px',
+                  fontWeight: 900,
+                  background: bc.bg,
+                  color: bc.fg,
+                  borderRadius: 2,
+                }}
+              >
+                {r.finishPos}着
+              </span>
+              <span style={{ color: '#64748b' }}>
+                {r.year}年{r.month}月
+              </span>
+              <span style={{ fontWeight: 800, color: '#0f172a' }}>
+                [{r.gradeLabel}] {r.raceName}
+              </span>
+              {r.isLocal && (
+                <span style={{ background: '#14532d', color: '#fef08a', padding: '0 4px', fontSize: 9, fontWeight: 900 }}>
+                  当場
+                </span>
+              )}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#334155', flexShrink: 0 }}>
+              <span>
+                {r.surface === 'dirt' ? 'ダ' : '芝'}
+                {r.distance}({r.going})
+              </span>
+              <strong style={{ color: '#0f172a' }}>{formatRunClock(r.timeSec)}</strong>
+              <span style={{ color: '#64748b' }}>
+                {r.popularity}人気・{r.jockey}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
 
 interface MarksheetBettingViewProps {
   state: GameState;
@@ -57,6 +141,7 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
   const [axisId, setAxisId] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [stakePerComboMan, setStakePerComboMan] = useState<number>(5);
+  const [expandedHorseId, setExpandedHorseId] = useState<number | null>(null);
 
   const entryById = useMemo(() => {
     const m = new Map<number, RaceEntry>();
@@ -315,8 +400,27 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
                   <span className="mono" style={{ color: '#334155' }}>
                     {entry.style}・{entry.bestDistance}m ／ {entry.jockey}
                   </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
                     <strong style={{ color: form.color, fontSize: 10.5 }}>{form.text}</strong>
+                    <button
+                      type="button"
+                      className="mono"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExpandedHorseId((prev) => (prev === entry.id ? null : entry.id));
+                      }}
+                      style={{
+                        padding: '1px 6px',
+                        borderRadius: 4,
+                        border: '1px solid #94a3b8',
+                        background: expandedHorseId === entry.id ? '#14532d' : '#f1f5f9',
+                        color: expandedHorseId === entry.id ? '#fef08a' : '#0f172a',
+                        fontSize: 9.5,
+                        fontWeight: 900,
+                      }}
+                    >
+                      馬柱{expandedHorseId === entry.id ? '▲' : '▼'}
+                    </button>
                     {canBetThisWeek && (
                       <span
                         className="mono"
@@ -334,6 +438,44 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
                     )}
                   </div>
                 </div>
+
+                {/* 直近3走コンパクト着順バッジ（常時表示） */}
+                {entry.recentRuns && entry.recentRuns.length > 0 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
+                    <span className="mono" style={{ fontSize: 9.5, color: '#64748b', fontWeight: 700 }}>
+                      近走:
+                    </span>
+                    {entry.recentRuns.slice(0, 3).map((r, rIdx) => {
+                      const bc = getFinishBadgeColors(r.finishPos);
+                      return (
+                        <span
+                          key={rIdx}
+                          className="mono"
+                          style={{
+                            padding: '0 5px',
+                            fontSize: 9.5,
+                            fontWeight: 900,
+                            borderRadius: 2,
+                            background: bc.bg,
+                            color: bc.fg,
+                          }}
+                        >
+                          {r.finishPos}着({r.surface === 'dirt' ? 'ダ' : '芝'}{r.distance})
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* タップ展開：直近最大5走の本格馬柱 */}
+                {expandedHorseId === entry.id && (
+                  <div
+                    style={{ marginTop: 6, paddingTop: 6, borderTop: '1px dashed #cbd5e1' }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <PastRunsPanel runs={entry.recentRuns} />
+                  </div>
+                )}
               </div>
             );
           })}
@@ -361,75 +503,124 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
                 const isMarked = selectedIds.includes(entry.id);
                 const winYen100 = Math.round(entry.winOdds * 10) * 10;
 
+                const isExpanded = expandedHorseId === entry.id;
                 return (
-                  <tr
-                    key={entry.id}
-                    style={{
-                      background: isAxis ? '#fef2f2' : isMarked ? '#ecfdf5' : undefined,
-                    }}
-                  >
-                    <td style={{ textAlign: 'center' }}>
-                      <span
-                        className="mono"
-                        style={{
-                          display: 'inline-flex',
-                          width: 22,
-                          height: 22,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontWeight: 900,
-                          background: ws.bg,
-                          color: ws.fg,
-                          border: ws.border,
-                        }}
-                      >
-                        {entry.waku}
-                      </span>
-                    </td>
-                    <td style={{ textAlign: 'center', fontWeight: 900, color: '#b41e1e' }}>{entry.mark}</td>
-                    <td>
-                      <div style={{ fontWeight: 900 }}>{entry.name}</div>
-                      <div style={{ fontSize: 10 }}>
-                        <span style={{ color: '#64748b' }}>{entry.sexAge}</span>{' '}
-                        <strong style={{ color: form.color }}>{form.text}</strong>
-                      </div>
-                    </td>
-                    <td className="mono" style={{ fontSize: 11 }}>
-                      {entry.style} / {entry.bestDistance}m
-                    </td>
-                    <td style={{ fontSize: 11 }}>{entry.jockey}</td>
-                    <td style={{ textAlign: 'right' }} className="mono">
-                      <div style={{ fontWeight: 900, color: entry.winOdds < 10 ? '#b41e1e' : '#161c18' }}>
-                        {entry.winOdds.toFixed(1)}倍
-                      </div>
-                      <div style={{ fontSize: 10, color: '#475569' }}>{winYen100.toLocaleString()}円</div>
-                    </td>
-                    <td className="mono" style={{ textAlign: 'right', fontSize: 11 }}>
-                      {entry.placeMinOdds.toFixed(1)}-{entry.placeMaxOdds.toFixed(1)}
-                    </td>
-                    {canBetThisWeek && (
+                  <React.Fragment key={entry.id}>
+                    <tr
+                      style={{
+                        background: isAxis ? '#fef2f2' : isMarked ? '#ecfdf5' : undefined,
+                      }}
+                    >
                       <td style={{ textAlign: 'center' }}>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleMark(entry.id)}
+                        <span
                           className="mono"
                           style={{
-                            width: 34,
-                            height: 24,
-                            borderRadius: 999,
-                            border: isAxis ? '2px solid #b41e1e' : '1.5px solid #165b33',
-                            background: isAxis ? '#b41e1e' : isMarked ? '#165b33' : '#ffffff',
-                            color: isAxis || isMarked ? '#ffffff' : '#165b33',
+                            display: 'inline-flex',
+                            width: 22,
+                            height: 22,
+                            alignItems: 'center',
+                            justifyContent: 'center',
                             fontWeight: 900,
-                            fontSize: 11,
-                            cursor: 'pointer',
+                            background: ws.bg,
+                            color: ws.fg,
+                            border: ws.border,
                           }}
                         >
-                          {isAxis ? '軸' : isMarked ? '●' : entry.waku}
-                        </button>
+                          {entry.waku}
+                        </span>
                       </td>
+                      <td style={{ textAlign: 'center', fontWeight: 900, color: '#b41e1e' }}>{entry.mark}</td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 900 }}>{entry.name}</span>
+                          <button
+                            type="button"
+                            className="mono"
+                            onClick={() => setExpandedHorseId((prev) => (prev === entry.id ? null : entry.id))}
+                            style={{
+                              padding: '1px 5px',
+                              fontSize: 9.5,
+                              fontWeight: 900,
+                              border: '1px solid #94a3b8',
+                              background: isExpanded ? '#14532d' : '#f1f5f9',
+                              color: isExpanded ? '#fef08a' : '#0f172a',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            馬柱{isExpanded ? '▲' : '▼'}
+                          </button>
+                        </div>
+                        <div style={{ fontSize: 10, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginTop: 2 }}>
+                          <span style={{ color: '#64748b' }}>{entry.sexAge}</span>
+                          <strong style={{ color: form.color }}>{form.text}</strong>
+                          {(entry.recentRuns ?? []).slice(0, 3).map((r, rIdx) => {
+                            const bc = getFinishBadgeColors(r.finishPos);
+                            return (
+                              <span
+                                key={rIdx}
+                                className="mono"
+                                style={{
+                                  padding: '0 4px',
+                                  fontSize: 9.5,
+                                  fontWeight: 900,
+                                  borderRadius: 2,
+                                  background: bc.bg,
+                                  color: bc.fg,
+                                }}
+                              >
+                                {r.finishPos}着
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </td>
+                      <td className="mono" style={{ fontSize: 11 }}>
+                        {entry.style} / {entry.bestDistance}m
+                      </td>
+                      <td style={{ fontSize: 11 }}>{entry.jockey}</td>
+                      <td style={{ textAlign: 'right' }} className="mono">
+                        <div style={{ fontWeight: 900, color: entry.winOdds < 10 ? '#b41e1e' : '#161c18' }}>
+                          {entry.winOdds.toFixed(1)}倍
+                        </div>
+                        <div style={{ fontSize: 10, color: '#475569' }}>{winYen100.toLocaleString()}円</div>
+                      </td>
+                      <td className="mono" style={{ textAlign: 'right', fontSize: 11 }}>
+                        {entry.placeMinOdds.toFixed(1)}-{entry.placeMaxOdds.toFixed(1)}
+                      </td>
+                      {canBetThisWeek && (
+                        <td style={{ textAlign: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleMark(entry.id)}
+                            className="mono"
+                            style={{
+                              width: 34,
+                              height: 24,
+                              borderRadius: 999,
+                              border: isAxis ? '2px solid #b41e1e' : '1.5px solid #165b33',
+                              background: isAxis ? '#b41e1e' : isMarked ? '#165b33' : '#ffffff',
+                              color: isAxis || isMarked ? '#ffffff' : '#165b33',
+                              fontWeight: 900,
+                              fontSize: 11,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {isAxis ? '軸' : isMarked ? '●' : entry.waku}
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                    {isExpanded && (
+                      <tr style={{ background: '#f8fafc' }}>
+                        <td colSpan={canBetThisWeek ? 8 : 7} style={{ padding: '6px 10px' }}>
+                          <div style={{ fontSize: 10, fontWeight: 900, color: '#14532d', marginBottom: 4 }}>
+                            📋 {entry.name} 直近戦績（馬柱・当場実戦100%反映）
+                          </div>
+                          <PastRunsPanel runs={entry.recentRuns} />
+                        </td>
+                      </tr>
                     )}
-                  </tr>
+                  </React.Fragment>
                 );
               })}
             </tbody>

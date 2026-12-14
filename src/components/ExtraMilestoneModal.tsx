@@ -57,7 +57,7 @@ export const ExtraMilestoneModal: React.FC<ExtraMilestoneModalProps> = ({
   };
 
   const handleShareX = () => {
-    const text = `【号外発行！】${payload.headline}｜${pref.name}「${state.trackName}」（JRA認定${state.accreditation.total}pt・${milestone.tierName}）\n#RACECOURSE_MANAGER #競馬場経営`;
+    const text = `【号外発行！】${payload.headline}｜${pref.name}「${state.trackName}」（JRA認定${state.accreditation.total}pt・${milestone.tierName}）\nhttps://yohaku-labo.github.io/racecourse-manager/\n#RACECOURSE_MANAGER #競馬場経営`;
     window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
@@ -65,16 +65,21 @@ export const ExtraMilestoneModal: React.FC<ExtraMilestoneModalProps> = ({
     <ModalPortal>
       <div className="modal-backdrop" onClick={onClose}>
         <div className="modal-window" style={{ maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
-          <div className="modal-head">
-            <div>
+          <div className="modal-head" style={{ gap: 10, alignItems: 'flex-start' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div className="mono" style={{ fontSize: 10.5, color: '#facc15', fontWeight: 900 }}>
                 BREAKING EXTRA EDITION // 歴史的節目達成！
               </div>
-              <h3 style={{ margin: '2px 0 0', fontSize: 16, color: '#ffffff' }}>
-                📰 号外新聞が発行されました！ — {payload.headline}
+              <h3 style={{ margin: '2px 0 0', fontSize: 15, color: '#ffffff', lineHeight: 1.35, wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>
+                📰 号外新聞発行 — {payload.headline}
               </h3>
             </div>
-            <button type="button" className="btn btn-turf" style={{ minHeight: 28, padding: '2px 10px' }} onClick={onClose}>
+            <button
+              type="button"
+              className="btn btn-turf"
+              style={{ minHeight: 28, padding: '4px 12px', whiteSpace: 'nowrap', flexShrink: 0 }}
+              onClick={onClose}
+            >
               閉じる
             </button>
           </div>

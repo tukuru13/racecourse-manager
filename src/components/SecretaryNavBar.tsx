@@ -292,9 +292,9 @@ function buildSecretaryDirective(
       mood: 'smile',
       badge: 'チュートリアル 3/6',
       stepIndex: 3,
-      message: '「設備・馬場・二層財務」タブを開き、設備の投資費と毎開催の固定維持費を確認しましょう。',
+      message: '経営（設備・財務）タブを開き、設備の投資費と毎開催の固定維持費を確認しましょう。',
       whyItMatters: 'なぜ大事？：維持費の重い設備を序盤に建てすぎると赤字になります。まず軽維持費のグルメ横丁等から育てるのが鉄則です。',
-      actionLabel: '🏗 設備・財務タブを開く',
+      actionLabel: '🏗 経営タブを開く',
       actionId: 'open_finance',
       isTutorial: true,
     };
@@ -304,9 +304,9 @@ function buildSecretaryDirective(
       mood: 'smile',
       badge: 'チュートリアル 4/6',
       stepIndex: 4,
-      message: '「人脈・掲示板・殿堂」タブで騎手・調教師・馬主の誰かに「💬 相談・会話する（無料）」を試しましょう。',
-      whyItMatters: 'なぜ大事？：現場の馬場診断・注目馬・投資助言が得られ、親密度が上がると割引や賞金協賛の恩恵が増えます。',
-      actionLabel: '🤝 人脈タブを開く',
+      message: '交流（人脈・掲示板）タブで騎手・調教師・馬主の誰かに「相談・会話する（無料）」を試しましょう。',
+      whyItMatters: 'なぜ大事？：現場の馬場診断・注目馬・投資助言が得られ、週1回の無料会話でも親密度が上がります。',
+      actionLabel: '🤝 交流タブを開く',
       actionId: 'open_community',
       isTutorial: true,
     };
@@ -320,9 +320,9 @@ function buildSecretaryDirective(
       message:
         remain > 0
           ? `認定150ptまであと${remain}ptです！開催を重ねて初のオリジナルGIII創設を解放しましょう。`
-          : '認定150pt到達！「年間番組・重賞編成」タブで当場初のオリジナルGIIIを編成しましょう。',
-      whyItMatters: 'なぜ大事？：重賞を創設すると全国ネット投票が跳ね上がり、オーナー馬券投票も解禁されます。',
-      actionLabel: remain > 0 ? '▶ 次の開催日へ進む' : '📅 年間番組でGIII編成',
+          : '認定150pt到達！番組（年間編成）タブで当場初のオリジナルGIIIを編成しましょう。',
+      whyItMatters: 'なぜ大事？：重賞を創設すると全国ネット投票が跳ね上がり、格付けと収益が大きく伸びます。',
+      actionLabel: remain > 0 ? '▶ 次の開催日へ進む' : '📅 番組タブでGIII編成',
       actionId: remain > 0 ? 'next_meeting' : 'open_program',
       isTutorial: true,
     };
@@ -334,11 +334,11 @@ function buildSecretaryDirective(
       badge: 'チュートリアル 6/6',
       stepIndex: 6,
       message: isGradedReady
-        ? '最終ステップ！重賞開催週です。「出馬表・重賞馬券」タブでオーナー私財の馬券を購入してみましょう。'
-        : '最終ステップ！次の重賞開催週へ進み、「出馬表・重賞馬券」タブでオーナー馬券を購入してみましょう。',
-      whyItMatters: 'なぜ大事？：馬券的中で増えたオーナー私財は、VIP交際や記念碑建設・緊急増資の切り札になります。',
-      actionLabel: isGradedReady ? '🎫 マークシート投票へ' : '▶ 次の開催日へ進む',
-      actionId: isGradedReady ? 'open_marksheet' : 'next_meeting',
+        ? '最終ステップ！重賞開催週です。馬券（出馬表）タブでオーナー私財の馬券を購入してみましょう。'
+        : '最終ステップ！馬券（出馬表）タブを開いて、オーナー私財で馬券を購入してみましょう。',
+      whyItMatters: 'なぜ大事？：馬券的中で増えたオーナー私財は、VIP交際や緊急増資の切り札になります。',
+      actionLabel: '🎫 馬券タブへ進む',
+      actionId: 'open_marksheet',
       isTutorial: true,
     };
   }
@@ -379,12 +379,13 @@ export const SecretaryNavBar: React.FC<SecretaryNavBarProps> = ({
 
         {mobileExpanded && (
           <div className="mobile-secretary-drawer">
-            <div style={{ fontSize: 12, color: '#f3efe4', fontWeight: 700, lineHeight: 1.45 }}>
-              「{dir.message}」
-            </div>
-            {dir.whyItMatters && (
-              <div style={{ fontSize: 11, color: '#a7f3d0', marginTop: 4, lineHeight: 1.4 }}>
+            {dir.whyItMatters ? (
+              <div style={{ fontSize: 11.5, color: '#a7f3d0', lineHeight: 1.45 }}>
                 💡 {dir.whyItMatters}
+              </div>
+            ) : (
+              <div style={{ fontSize: 11.5, color: '#d1fae5', lineHeight: 1.45 }}>
+                {dir.message}
               </div>
             )}
             <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>

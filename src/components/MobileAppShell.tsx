@@ -150,12 +150,31 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
 
       {/* 2. 親指メインアクションバー（高さ48px・ボトムナビ直上） */}
       <div className="mobile-action-bar">
-        {canRunNow ? (
+        {isRacing ? (
           <>
             <button
               type="button"
               className="btn btn-brass mobile-act-primary"
-              disabled={isRacing}
+              onClick={() => {
+                const nextSpeed: 1 | 2 | 4 = state.raceSpeed === 1 ? 2 : state.raceSpeed === 2 ? 4 : 1;
+                onChangeRaceSpeed(nextSpeed);
+              }}
+            >
+              ⚡ 速度: {state.raceSpeed}x
+            </button>
+            <button
+              type="button"
+              className="btn btn-turf mobile-act-sub"
+              onClick={onSkipInstantRace}
+            >
+              ⏭ 即決着
+            </button>
+          </>
+        ) : canRunNow ? (
+          <>
+            <button
+              type="button"
+              className="btn btn-brass mobile-act-primary"
               onClick={onStartLiveRace}
             >
               ▶ ライブ発走

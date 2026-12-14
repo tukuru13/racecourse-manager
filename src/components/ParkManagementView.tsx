@@ -316,117 +316,88 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
           </div>
         </div>
 
+        {/* ライブ中継上部バー（ジオラマ外枠に配置しコース・馬群を遮らない） */}
+        {liveSession && (
+          <div
+            style={{
+              background: '#06110b',
+              borderBottom: '1px solid #2b543e',
+              padding: '5px 8px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+              flexWrap: 'wrap',
+              fontSize: 11,
+            }}
+          >
+            <div className="mono" style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#fde68a' }}>
+              <span style={{ background: '#b41e1e', color: '#ffffff', padding: '1px 5px', fontWeight: 900, fontSize: 10 }}>
+                LIVE
+              </span>
+              <span style={{ fontWeight: 800 }}>{liveSession.cameraPhaseLabel}</span>
+              <span style={{ color: '#86efac', fontWeight: 900 }}>残 {remainMeters}m</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {liveTop3.map((r, i) => {
+                const wc = WAKU_COLORS[r.entry.waku] ?? '#ffffff';
+                return (
+                  <div key={r.entry.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <span className="mono" style={{ color: i === 0 ? '#facc15' : '#86efac', fontWeight: 900, fontSize: 10 }}>
+                      {i + 1}位
+                    </span>
+                    <span
+                      className="mono"
+                      style={{
+                        width: 15,
+                        height: 15,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: wc,
+                        color: r.entry.waku === 1 || r.entry.waku === 5 ? '#111' : '#fff',
+                        fontSize: 10,
+                        fontWeight: 900,
+                      }}
+                    >
+                      {r.entry.waku}
+                    </span>
+                    <span style={{ color: '#f3efe4', fontWeight: 700, fontSize: 11, maxWidth: 88, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {r.entry.name}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="diorama-wrap">
           <canvas ref={canvasRef} width={768} height={432} />
-
-          {/* ライブ中継オーバーレイ（カメラ状態・上位着順・実況字幕） */}
-          {liveSession && (
-            <>
-              <div
-                className="mono"
-                style={{
-                  position: 'absolute',
-                  top: 8,
-                  left: 8,
-                  background: 'rgba(6, 17, 11, 0.9)',
-                  border: '1px solid #c49d40',
-                  padding: '4px 9px',
-                  fontSize: 11,
-                  color: '#fde68a',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
-              >
-                <span style={{ background: '#b41e1e', color: '#ffffff', padding: '1px 5px', fontWeight: 900 }}>
-                  LIVE
-                </span>
-                <span>{liveSession.cameraPhaseLabel}</span>
-              </div>
-
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 8,
-                  right: 8,
-                  background: 'rgba(6, 17, 11, 0.9)',
-                  border: '1px solid #2b543e',
-                  padding: '5px 9px',
-                  minWidth: 168,
-                  fontSize: 11,
-                }}
-              >
-                <div
-                  className="mono"
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    borderBottom: '1px solid #1e422f',
-                    paddingBottom: 3,
-                    marginBottom: 4,
-                    color: '#fde68a',
-                    fontSize: 10,
-                  }}
-                >
-                  <span>LIVE ORDER</span>
-                  <span style={{ color: '#86efac' }}>残 {remainMeters}m</span>
-                </div>
-                {liveTop3.map((r, i) => {
-                  const wc = WAKU_COLORS[r.entry.waku] ?? '#ffffff';
-                  return (
-                    <div key={r.entry.id} style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
-                      <span className="mono" style={{ color: '#86efac', width: 12, fontWeight: 800 }}>
-                        {i + 1}
-                      </span>
-                      <span
-                        className="mono"
-                        style={{
-                          width: 15,
-                          height: 15,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          background: wc,
-                          color: r.entry.waku === 1 || r.entry.waku === 5 ? '#111' : '#fff',
-                          fontSize: 10,
-                          fontWeight: 900,
-                        }}
-                      >
-                        {r.entry.waku}
-                      </span>
-                      <span style={{ color: '#f3efe4', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {r.entry.name}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div
-                style={{
-                  position: 'absolute',
-                  bottom: 8,
-                  left: 128,
-                  right: 8,
-                  background: 'rgba(7, 17, 11, 0.92)',
-                  border: '1px solid #c49d40',
-                  padding: '5px 10px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  fontSize: 12,
-                }}
-              >
-                <span className="tag-pill" style={{ background: '#c49d40', color: '#08120c', flexShrink: 0 }}>
-                  実況
-                </span>
-                <span style={{ color: '#ffffff', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {liveSession.commentary}
-                </span>
-              </div>
-            </>
-          )}
         </div>
+
+        {/* ライブ中継下部実況バー（ジオラマ外枠にスリム配置） */}
+        {liveSession && (
+          <div
+            style={{
+              background: '#07120c',
+              borderTop: '1px solid #c49d40',
+              borderBottom: '1px solid #2b543e',
+              padding: '5px 10px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 11.5,
+            }}
+          >
+            <span className="tag-pill" style={{ background: '#c81414', color: '#ffffff', flexShrink: 0, fontWeight: 900 }}>
+              実況
+            </span>
+            <span style={{ color: '#fefce8', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {liveSession.commentary}
+            </span>
+          </div>
+        )}
 
         {/* コース下3カラム情報パネル（横画面時は右側35%縦パネルへ自動配置） */}
         <div

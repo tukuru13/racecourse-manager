@@ -63,6 +63,7 @@ import {
   playGoalCheerSE,
   playHoofBeatSE,
   playSlitShutterSE,
+  unlockAudioContext,
 } from './engine/soundEngine';
 import {
   applyFullResod,
@@ -362,6 +363,8 @@ export const App: React.FC = () => {
 
   const handleStartLiveRace = () => {
     if (!program.isScheduledMeeting || state.meetingSettledThisWeek || liveSession || gradedCutInOpen) return;
+    // iOS Safari オーディオロックを同期タップイベント内で確実に解除
+    unlockAudioContext(state.soundEnabled);
     setActiveTab('park');
     const fanfareGrade = program.isAltGi ? 'G1' : program.grade;
     playFanfareSE(state.soundEnabled, fanfareGrade);
@@ -374,6 +377,7 @@ export const App: React.FC = () => {
 
   const handleSkipInstantRace = () => {
     if (!program.isScheduledMeeting || state.meetingSettledThisWeek) return;
+    unlockAudioContext(state.soundEnabled);
     setActiveTab('park');
     const baseSession =
       liveSession ??
@@ -873,12 +877,14 @@ export const App: React.FC = () => {
         onOpenFounding={() => !isRacing && setPrologueModal({ open: true, mode: 'setup' })}
         onOpenRewatchPrologue={() => !isRacing && setPrologueModal({ open: true, mode: 'rewatch' })}
         onOpenFastForwardModal={() => !isRacing && setFfModalOpen(true)}
-        onToggleSound={() =>
+        onToggleSound={() => {
+          const nextOn = !state.soundEnabled;
+          if (nextOn) unlockAudioContext(true);
           setState((prev) => ({
             ...prev,
             soundEnabled: !prev.soundEnabled,
-          }))
-        }
+          }));
+        }}
         onStartLiveRace={handleStartLiveRace}
         onSkipInstantRace={handleSkipInstantRace}
         onQuickFastForward={(mode) => handleRunFastForward(mode)}
@@ -902,12 +908,14 @@ export const App: React.FC = () => {
         onToggleFollowCamera={() => setFollowCamera((v) => !v)}
         onOpenFounding={() => !isRacing && setPrologueModal({ open: true, mode: 'setup' })}
         onOpenRewatchPrologue={() => !isRacing && setPrologueModal({ open: true, mode: 'rewatch' })}
-        onToggleSound={() =>
+        onToggleSound={() => {
+          const nextOn = !state.soundEnabled;
+          if (nextOn) unlockAudioContext(true);
           setState((prev) => ({
             ...prev,
             soundEnabled: !prev.soundEnabled,
-          }))
-        }
+          }));
+        }}
       />
 
       <main className="main-area container-xl">

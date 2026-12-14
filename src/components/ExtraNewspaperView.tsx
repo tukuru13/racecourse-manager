@@ -61,7 +61,7 @@ export const ExtraNewspaperView: React.FC<ExtraNewspaperViewProps> = ({ state, o
     const racePart = latest
       ? `直近メイン「${latest.raceName}」は${latest.winnerName}が制覇！`
       : `いよいよ日本の第11の競馬場が開業！`;
-    const text = `【号外】${pref.name}に新設した「${state.trackName}」（JRA認定 ${state.accreditation.total}pt・${milestone.tierName}）を経営中！${racePart}\n#RACECOURSE_MANAGER #競馬場経営`;
+    const text = `【号外】${pref.name}に新設した「${state.trackName}」（JRA認定 ${state.accreditation.total}pt・${milestone.tierName}）を経営中！${racePart}\nhttps://yohaku-labo.github.io/racecourse-manager/\n#RACECOURSE_MANAGER #競馬場経営`;
     const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   };

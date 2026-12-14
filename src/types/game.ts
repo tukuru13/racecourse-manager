@@ -118,6 +118,22 @@ export interface ExistingCalendarEvent {
 
 export type RunningStyle = '逃げ' | '先行' | '差し' | '追込';
 
+export interface PastRunRecord {
+  year: number;
+  month: number;
+  week: number;
+  raceName: string;
+  gradeLabel: string;
+  surface: SurfaceType;
+  distance: number;
+  going: TrackGoing;
+  finishPos: number; // 1..8
+  popularity: number; // 1..8
+  timeSec: number;
+  jockey: string;
+  isLocal?: boolean; // 当競馬場での実戦確定記録
+}
+
 export interface HorseData {
   id: number;
   waku: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -134,6 +150,15 @@ export interface HorseData {
   stable: string;
   coatColor: string;
   isForeign?: boolean;
+  recentRuns?: PastRunRecord[];
+}
+
+export interface ActiveRosterHorse extends HorseData {
+  age: number;
+  sex: '牡' | '牝' | 'セ';
+  isStar?: boolean;
+  lastRunGlobalWeek: number;
+  recentRuns: PastRunRecord[];
 }
 
 export interface RaceEntry extends HorseData {
@@ -365,7 +390,8 @@ export interface GameState {
   customRaces: Record<GradedSlotKey, CustomGradedRace>;
   altGiOffer: AltGiOffer | null;
 
-  // 当日レース＆馬券
+  // 当日レース＆馬券・現役150頭ロスター
+  activeRoster?: ActiveRosterHorse[];
   currentField: RaceEntry[];
   activeTickets: BetTicket[];
   meetingSettledThisWeek: boolean;

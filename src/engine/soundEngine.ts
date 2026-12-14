@@ -1,8 +1,11 @@
-// Web Audio API による合成SE（外部音声ファイル不要・完全静的ビルド対応）
+// Web Audio API による合成SE（外部音声ファイル不要・iOS Safari オーディオロック解除対応）
+import type { RaceGrade } from '../types/game';
 
 let sharedAudioCtx: AudioContext | null = null;
+let sharedMasterBus: AudioNode | null = null;
+let iosAudioUnlocked = false;
 
-function getAudioContext(enabled: boolean): AudioContext | null {
+function ensureAudioNodes(enabled: boolean): { ctx: AudioContext; out: AudioNode } | null {
   if (!enabled || typeof window === 'undefined') return null;
   if (!sharedAudioCtx) {
     const AudioCtx =
@@ -10,16 +13,55 @@ function getAudioContext(enabled: boolean): AudioContext | null {
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
     sharedAudioCtx = new AudioCtx();
+    const comp = sharedAudioCtx.createDynamicsCompressor();
+    comp.threshold.value = -10;
+    comp.knee.value = 18;
+    comp.ratio.value = 6;
+    comp.attack.value = 0.005;
+    comp.release.value = 0.15;
+    comp.connect(sharedAudioCtx.destination);
+    sharedMasterBus = comp;
   }
   if (sharedAudioCtx.state === 'suspended') {
     sharedAudioCtx.resume().catch(() => {
       // autoplay policy ignore
     });
   }
-  return sharedAudioCtx;
+  return { ctx: sharedAudioCtx, out: sharedMasterBus ?? sharedAudioCtx.destination };
 }
 
-import type { RaceGrade } from '../types/game';
+/**
+ * iOS Safari 対応：ユーザー操作の同期イベント内で呼び出し、
+ * AudioContext.resume() ＋ 1サンプル無音バッファ再生でオーディオロックを確実に解除する
+ */
+export function unlockAudioContext(enabled: boolean): void {
+  const nodes = ensureAudioNodes(enabled);
+  if (!nodes) return;
+  const { ctx } = nodes;
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+  if (!iosAudioUnlocked) {
+    try {
+      const silentBuf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = silentBuf;
+      src.connect(ctx.destination);
+      src.start(0);
+      iosAudioUnlocked = true;
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function getAudioContext(enabled: boolean): AudioContext | null {
+  return ensureAudioNodes(enabled)?.ctx ?? null;
+}
+
+function getMasterOut(ctx: AudioContext): AudioNode {
+  return sharedMasterBus ?? ctx.destination;
+}
 
 export function playFanfareSE(enabled: boolean, grade: RaceGrade = 'COND'): void {
   const ctx = getAudioContext(enabled);
@@ -111,45 +153,68 @@ export function playFanfareSE(enabled: boolean, grade: RaceGrade = 'COND'): void
 export function playGateOpenSE(enabled: boolean): void {
   const ctx = getAudioContext(enabled);
   if (!ctx) return;
+  const out = getMasterOut(ctx);
+  const now = ctx.currentTime;
 
+  // ゲート開放の金属ガシャン音（低音衝撃＋金属ノイズバースト）
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = 'sawtooth';
-  osc.frequency.setValueAtTime(240, ctx.currentTime);
-  osc.frequency.exponentialRampToValueAtTime(52, ctx.currentTime + 0.17);
-
-  gain.gain.setValueAtTime(0.13, ctx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.19);
-
+  osc.frequency.setValueAtTime(280, now);
+  osc.frequency.exponentialRampToValueAtTime(55, now + 0.16);
+  gain.gain.setValueAtTime(0.24, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
   osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start();
-  osc.stop(ctx.currentTime + 0.2);
+  gain.connect(out);
+  osc.start(now);
+  osc.stop(now + 0.19);
+
+  // 金属扉のガシャン高域クラング
+  const clangBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.12), ctx.sampleRate);
+  const cd = clangBuf.getChannelData(0);
+  for (let i = 0; i < cd.length; i++) {
+    cd[i] = (Math.random() * 2 - 1) * Math.exp((-i / cd.length) * 6);
+  }
+  const cSrc = ctx.createBufferSource();
+  cSrc.buffer = clangBuf;
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'bandpass';
+  hp.frequency.value = 1650;
+  hp.Q.value = 2.4;
+  const cGain = ctx.createGain();
+  cGain.gain.value = 0.28;
+  cSrc.connect(hp);
+  hp.connect(cGain);
+  cGain.connect(out);
+  cSrc.start(now);
 }
 
 export function playHoofBeatSE(enabled: boolean, isFinalStraight: boolean): void {
   const ctx = getAudioContext(enabled);
   if (!ctx) return;
+  const out = getMasterOut(ctx);
+  const now = ctx.currentTime;
 
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = 'triangle';
-  const baseFreq = isFinalStraight ? 118 + Math.random() * 24 : 92 + Math.random() * 18;
-  osc.frequency.setValueAtTime(baseFreq, ctx.currentTime);
-  osc.frequency.exponentialRampToValueAtTime(38, ctx.currentTime + 0.045);
+  const baseFreq = isFinalStraight ? 128 + Math.random() * 26 : 98 + Math.random() * 20;
+  osc.frequency.setValueAtTime(baseFreq, now);
+  osc.frequency.exponentialRampToValueAtTime(42, now + 0.05);
 
-  gain.gain.setValueAtTime(isFinalStraight ? 0.055 : 0.036, ctx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05);
+  gain.gain.setValueAtTime(isFinalStraight ? 0.13 : 0.085, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
 
   osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start();
-  osc.stop(ctx.currentTime + 0.055);
+  gain.connect(out);
+  osc.start(now);
+  osc.stop(now + 0.06);
 }
 
 export function playSlitShutterSE(enabled: boolean): void {
   const ctx = getAudioContext(enabled);
   if (!ctx) return;
+  const out = getMasterOut(ctx);
 
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -157,17 +222,17 @@ export function playSlitShutterSE(enabled: boolean): void {
   osc.frequency.setValueAtTime(1480, ctx.currentTime);
   osc.frequency.exponentialRampToValueAtTime(190, ctx.currentTime + 0.075);
 
-  gain.gain.setValueAtTime(0.11, ctx.currentTime);
+  gain.gain.setValueAtTime(0.14, ctx.currentTime);
   gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.085);
 
   osc.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(out);
   osc.start();
   osc.stop(ctx.currentTime + 0.09);
 }
 
 /**
- * 複数フォルマント＋バンドパスノイズ層でリアルな競馬場スタンド歓声を合成
+ * 複数フォルマント＋バンドパスピンクノイズ層＋うねりでリアルな競馬場スタンド歓声を合成
  */
 function playLayeredCrowdNoise(
   ctx: AudioContext,
@@ -175,20 +240,25 @@ function playLayeredCrowdNoise(
   formants: { freqStart: number; freqEnd: number; q: number; peakGain: number }[],
   withApplauseSparkle = false,
 ): void {
+  const out = getMasterOut(ctx);
+  const now = ctx.currentTime;
   const sampleCount = Math.floor(ctx.sampleRate * duration);
   const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
   const data = buffer.getChannelData(0);
-  // ピンクノイズ寄りの自然な群衆声ベース
+
+  // ピンクノイズ寄りの自然な群衆声ベース＋音量うねり
   let b0 = 0;
   let b1 = 0;
   let b2 = 0;
   for (let i = 0; i < sampleCount; i++) {
+    const t = i / sampleCount;
     const white = Math.random() * 2 - 1;
-    b0 = 0.997 * b0 + white * 0.029;
-    b1 = 0.985 * b1 + white * 0.032;
-    b2 = 0.95 * b2 + white * 0.048;
-    const env = Math.sin((i / sampleCount) * Math.PI);
-    data[i] = (b0 + b1 + b2 + white * 0.18) * 0.55 * env;
+    b0 = 0.996 * b0 + white * 0.035;
+    b1 = 0.982 * b1 + white * 0.045;
+    b2 = 0.945 * b2 + white * 0.065;
+    const env = Math.pow(Math.sin(t * Math.PI), 0.7);
+    const swell = 0.84 + 0.16 * Math.sin(t * Math.PI * 5.5);
+    data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.24) * 0.95 * env * swell));
   }
 
   formants.forEach((fm) => {
@@ -196,26 +266,27 @@ function playLayeredCrowdNoise(
     src.buffer = buffer;
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(fm.freqStart, ctx.currentTime);
-    bp.frequency.exponentialRampToValueAtTime(fm.freqEnd, ctx.currentTime + duration);
+    bp.frequency.setValueAtTime(fm.freqStart, now);
+    bp.frequency.exponentialRampToValueAtTime(fm.freqEnd, now + duration);
     bp.Q.value = fm.q;
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.004, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(fm.peakGain, ctx.currentTime + duration * 0.35);
-    gain.gain.exponentialRampToValueAtTime(0.002, ctx.currentTime + duration);
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.exponentialRampToValueAtTime(fm.peakGain, now + duration * 0.28);
+    gain.gain.setValueAtTime(fm.peakGain * 0.92, now + duration * 0.65);
+    gain.gain.exponentialRampToValueAtTime(0.005, now + duration);
 
     src.connect(bp);
     bp.connect(gain);
-    gain.connect(ctx.destination);
-    src.start();
+    gain.connect(out);
+    src.start(now);
   });
 
   if (withApplauseSparkle) {
     // ゴール瞬間の万雷の拍手バースト
-    const clapCount = 12;
+    const clapCount = 18;
     for (let c = 0; c < clapCount; c++) {
-      const offset = 0.06 + (c / clapCount) * (duration * 0.72) + Math.random() * 0.04;
+      const offset = 0.04 + (c / clapCount) * (duration * 0.74) + Math.random() * 0.035;
       const cBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.045), ctx.sampleRate);
       const cData = cBuf.getChannelData(0);
       for (let j = 0; j < cData.length; j++) {
@@ -225,14 +296,14 @@ function playLayeredCrowdNoise(
       cSrc.buffer = cBuf;
       const cFilter = ctx.createBiquadFilter();
       cFilter.type = 'bandpass';
-      cFilter.frequency.value = 1800 + Math.random() * 1400;
-      cFilter.Q.value = 1.6;
+      cFilter.frequency.value = 1600 + Math.random() * 1400;
+      cFilter.Q.value = 1.4;
       const cGain = ctx.createGain();
-      cGain.gain.value = 0.055;
+      cGain.gain.value = 0.14;
       cSrc.connect(cFilter);
       cFilter.connect(cGain);
-      cGain.connect(ctx.destination);
-      cSrc.start(ctx.currentTime + offset);
+      cGain.connect(out);
+      cSrc.start(now + offset);
     }
   }
 }
@@ -240,34 +311,34 @@ function playLayeredCrowdNoise(
 export function playGateStirSE(enabled: boolean): void {
   const ctx = getAudioContext(enabled);
   if (!ctx) return;
-  // ゲート開放直後の「おおっ！」というスタンドのどよめき
-  playLayeredCrowdNoise(ctx, 0.75, [
-    { freqStart: 320, freqEnd: 560, q: 1.4, peakGain: 0.09 },
-    { freqStart: 880, freqEnd: 1220, q: 1.8, peakGain: 0.075 },
+  // ゲート開放直後の「ワァッ！」というスタンド立ち上がり歓声
+  playLayeredCrowdNoise(ctx, 0.9, [
+    { freqStart: 350, freqEnd: 680, q: 1.1, peakGain: 0.26 },
+    { freqStart: 920, freqEnd: 1420, q: 1.4, peakGain: 0.22 },
   ]);
 }
 
 export function playCornerRumbleSE(enabled: boolean): void {
   const ctx = getAudioContext(enabled);
   if (!ctx) return;
-  // 3〜4コーナー勝負所から沸き上がる地鳴り歓声
-  playLayeredCrowdNoise(ctx, 1.35, [
-    { freqStart: 260, freqEnd: 480, q: 1.1, peakGain: 0.11 },
-    { freqStart: 680, freqEnd: 1050, q: 1.5, peakGain: 0.085 },
+  // 3〜4コーナー勝負所から沸き上がる地鳴りのような大歓声スウェル
+  playLayeredCrowdNoise(ctx, 1.55, [
+    { freqStart: 350, freqEnd: 620, q: 0.9, peakGain: 0.3 },
+    { freqStart: 820, freqEnd: 1380, q: 1.2, peakGain: 0.24 },
   ]);
 }
 
 export function playFinal200RoarSE(enabled: boolean): void {
   const ctx = getAudioContext(enabled);
   if (!ctx) return;
-  // 残り200mからのスタンド総立ち大歓声スウェル
+  // 残り200mからのスタンド総立ち大歓声スウェル（350Hz〜1800Hz帯域強調）
   playLayeredCrowdNoise(
     ctx,
-    1.55,
+    1.75,
     [
-      { freqStart: 340, freqEnd: 620, q: 0.9, peakGain: 0.14 },
-      { freqStart: 920, freqEnd: 1650, q: 1.3, peakGain: 0.13 },
-      { freqStart: 1950, freqEnd: 2800, q: 1.8, peakGain: 0.065 },
+      { freqStart: 360, freqEnd: 720, q: 0.85, peakGain: 0.36 },
+      { freqStart: 960, freqEnd: 1780, q: 1.1, peakGain: 0.32 },
+      { freqStart: 1650, freqEnd: 2400, q: 1.5, peakGain: 0.16 },
     ],
     false,
   );
@@ -276,15 +347,16 @@ export function playFinal200RoarSE(enabled: boolean): void {
 export function playGoalCheerSE(enabled: boolean): void {
   const ctx = getAudioContext(enabled);
   if (!ctx) return;
+  const out = getMasterOut(ctx);
 
-  // ゴール瞬間の大歓声＆万雷の拍手
+  // ゴール瞬間の大歓声ピーク＆万雷の拍手
   playLayeredCrowdNoise(
     ctx,
-    1.45,
+    1.65,
     [
-      { freqStart: 380, freqEnd: 520, q: 0.9, peakGain: 0.15 },
-      { freqStart: 1050, freqEnd: 1550, q: 1.2, peakGain: 0.14 },
-      { freqStart: 2100, freqEnd: 2650, q: 1.7, peakGain: 0.075 },
+      { freqStart: 380, freqEnd: 580, q: 0.85, peakGain: 0.38 },
+      { freqStart: 1020, freqEnd: 1680, q: 1.1, peakGain: 0.34 },
+      { freqStart: 1850, freqEnd: 2550, q: 1.5, peakGain: 0.18 },
     ],
     true,
   );
@@ -295,10 +367,10 @@ export function playGoalCheerSE(enabled: boolean): void {
     const g = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.07);
-    g.gain.setValueAtTime(0.08, ctx.currentTime + i * 0.07);
+    g.gain.setValueAtTime(0.11, ctx.currentTime + i * 0.07);
     g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.07 + 0.34);
     osc.connect(g);
-    g.connect(ctx.destination);
+    g.connect(out);
     osc.start(ctx.currentTime + i * 0.07);
     osc.stop(ctx.currentTime + i * 0.07 + 0.36);
   });

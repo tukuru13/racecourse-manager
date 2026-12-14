@@ -1,5 +1,5 @@
 import type { ActiveMeetingProgram } from '../engine/economyEngine';
-import type { HorseData, RunningStyle } from '../types/game';
+import type { ActiveRosterHorse, HorseData, PastRunRecord, RunningStyle, SurfaceType, TrackGoing } from '../types/game';
 
 /**
  * 120語以上の前半語・オリジナル冠名（JRAカタカナ規約準拠）
@@ -248,5 +248,273 @@ export function buildRaceFieldHorses(
   return picked.slice(0, 8).map((h, idx) => ({
     ...h,
     waku: (idx + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8,
+  }));
+}
+
+// ============================================================
+// 常時150頭規模の現役競走馬プール（世代交代・休養間隔・整合性100%馬柱）
+// ============================================================
+
+export function getGlobalWeek(year: number, month: number, week: number): number {
+  return (year - 1) * 48 + (month - 1) * 4 + week;
+}
+
+const AWAY_VENUES = ['東京', '中山', '京都', '阪神', '中京', '新潟', '小倉', '福島', '札幌', '函館'];
+const AWAY_COND_RACES = ['1勝クラス', '2勝クラス', '3勝クラス', '特別戦', 'リステッド', 'オープン特別'];
+const AWAY_GRADED_RACES = ['GIII特別', 'GII記念', '重賞特別', 'リステッド', 'オープン特別'];
+const GOING_POOL: TrackGoing[] = ['良', '良', '良', '稍重', '重'];
+const DIST_BUCKETS = [1200, 1400, 1600, 1800, 2000, 2200, 2400, 2500];
+
+function estimateRealisticTimeSec(surface: SurfaceType, distance: number, going: TrackGoing, finishPos: number): number {
+  const basePer200 = surface === 'dirt' ? 12.25 : 11.75;
+  const goingAdd = going === '良' ? 0 : going === '稍重' ? 0.6 : going === '重' ? 1.4 : 2.2;
+  const posAdd = (finishPos - 1) * 0.14;
+  const jitter = (Math.random() - 0.5) * 0.8;
+  return Number(((distance / 200) * basePer200 + 2.4 + goingAdd + posAdd + jitter).toFixed(1));
+}
+
+function createSeededPastRuns(
+  horse: Pick<HorseData, 'bestDistance' | 'turfApt' | 'dirtApt' | 'jockey' | 'speed'>,
+  year: number,
+  month: number,
+  week: number,
+  isStar: boolean,
+  count = 3,
+): PastRunRecord[] {
+  const runs: PastRunRecord[] = [];
+  let curGWeek = Math.max(1, getGlobalWeek(year, month, week) - (3 + Math.floor(Math.random() * 4)));
+  const prefSurface: SurfaceType = horse.dirtApt > horse.turfApt + 2 ? 'dirt' : 'turf';
+
+  for (let i = 0; i < count; i++) {
+    const rYear = Math.max(1, Math.floor((curGWeek - 1) / 48) + 1);
+    const rem = ((curGWeek - 1) % 48 + 48) % 48;
+    const rMonth = Math.floor(rem / 4) + 1;
+    const rWeek = (rem % 4) + 1;
+    const venue = pickRandom(AWAY_VENUES);
+    const raceTitle = isStar ? pickRandom(AWAY_GRADED_RACES) : pickRandom(AWAY_COND_RACES);
+    const gradeLabel = raceTitle.startsWith('GII')
+      ? 'GII'
+      : raceTitle.startsWith('GIII')
+        ? 'GIII'
+        : raceTitle.includes('オープン') || raceTitle.includes('リステッド')
+          ? 'OP'
+          : '条件';
+    const distDelta = pickRandom([-200, 0, 0, 200]);
+    const distance = Math.max(1200, Math.min(3000, horse.bestDistance + distDelta));
+    const going = pickRandom(GOING_POOL);
+    const strength = (horse.speed + Math.max(horse.turfApt, horse.dirtApt)) / 2;
+    const basePos = isStar || strength >= 88 ? 1 + Math.floor(Math.random() * 4) : 1 + Math.floor(Math.random() * 7);
+    const finishPos = Math.min(8, Math.max(1, basePos));
+    const popularity = Math.min(8, Math.max(1, finishPos + Math.floor(Math.random() * 3) - 1));
+    const timeSec = estimateRealisticTimeSec(prefSurface, distance, going, finishPos);
+
+    runs.push({
+      year: rYear,
+      month: rMonth,
+      week: rWeek,
+      raceName: `${venue}${raceTitle}`,
+      gradeLabel,
+      surface: prefSurface,
+      distance,
+      going,
+      finishPos,
+      popularity,
+      timeSec,
+      jockey: horse.jockey,
+      isLocal: false,
+    });
+    curGWeek = Math.max(1, curGWeek - (4 + Math.floor(Math.random() * 5)));
+  }
+  return runs;
+}
+
+function parseSexAge(sexAge: string): { sex: '牡' | '牝' | 'セ'; age: number } {
+  const sex = (sexAge.startsWith('牝') ? '牝' : sexAge.startsWith('セ') ? 'セ' : '牡') as '牡' | '牝' | 'セ';
+  const num = Number(sexAge.replace(/[^\d]/g, '')) || 4;
+  return { sex, age: Math.max(3, Math.min(7, num)) };
+}
+
+function createRosterMember(
+  excludeNames: Set<string>,
+  year: number,
+  month: number,
+  week: number,
+  ageOverride?: number,
+): ActiveRosterHorse {
+  const name = generateUniqueHorseName(excludeNames);
+  excludeNames.add(name);
+  const sex = pickRandom(['牡', '牝', '牡', '牝', 'セ'] as const);
+  const age = ageOverride ?? (3 + Math.floor(Math.random() * 4));
+  const isDirt = Math.random() < 0.28;
+  const bestDistance = pickRandom(DIST_BUCKETS);
+  const tierBonus = Math.random() < 0.14 ? 5 : Math.random() < 0.4 ? 2 : 0;
+  const randStat = (base: number) => Math.round(Math.min(92, Math.max(68, base + (Math.random() - 0.5) * 14)));
+  const speed = randStat(78 + tierBonus);
+  const stamina = randStat(77 + tierBonus);
+  const power = randStat(77 + tierBonus);
+  const turfApt = randStat((isDirt ? 71 : 80) + tierBonus);
+  const dirtApt = randStat((isDirt ? 81 : 70) + tierBonus);
+  const jockey = pickRandom(JOCKEYS);
+
+  const member: ActiveRosterHorse = {
+    id: nextGeneratedHorseId++,
+    waku: 1,
+    name,
+    sexAge: `${sex}${age}`,
+    sex,
+    age,
+    style: pickRandom(RUNNING_STYLES),
+    bestDistance,
+    speed,
+    stamina,
+    power,
+    turfApt,
+    dirtApt,
+    jockey,
+    stable: pickRandom(STABLES),
+    coatColor: pickRandom(COAT_COLORS),
+    isStar: false,
+    lastRunGlobalWeek: -99,
+    recentRuns: [],
+  };
+  member.recentRuns = createSeededPastRuns(member, year, month, week, false, age === 3 ? 2 : 3);
+  return member;
+}
+
+/**
+ * 開業時の現役競走馬プール（スター馬＋自動生成一般馬＝計150頭）を構築
+ */
+export function createInitialActiveRoster(year: number, month: number, week: number): ActiveRosterHorse[] {
+  const roster: ActiveRosterHorse[] = [];
+  const usedNames = new Set<string>();
+
+  [...STAR_DOMESTIC_HORSES, ...STAR_FOREIGN_HORSES].forEach((s) => {
+    usedNames.add(s.name);
+    const { sex, age } = parseSexAge(s.sexAge);
+    roster.push({
+      ...s,
+      sex,
+      age,
+      isStar: true,
+      lastRunGlobalWeek: -99,
+      recentRuns: createSeededPastRuns(s, year, month, week, true, 3),
+    });
+  });
+
+  const targetTotal = 150;
+  while (roster.length < targetTotal) {
+    roster.push(createRosterMember(usedNames, year, month, week));
+  }
+  return roster;
+}
+
+/**
+ * 毎年4月第1週の世代交代：全馬+1歳、老齢馬引退、新3歳馬35頭を補充して常時約150頭を維持
+ */
+export function rotateAnnualRoster(roster: ActiveRosterHorse[], newYear: number): ActiveRosterHorse[] {
+  const survived: ActiveRosterHorse[] = [];
+  const usedNames = new Set<string>();
+
+  for (const h of roster) {
+    const nextAge = h.age + 1;
+    const retire = h.isStar ? nextAge >= 9 : nextAge >= 8 || (nextAge === 7 && Math.random() < 0.45);
+    if (retire) continue;
+    usedNames.add(h.name);
+    survived.push({
+      ...h,
+      age: nextAge,
+      sexAge: `${h.sex}${nextAge}`,
+    });
+  }
+
+  const freshCount = Math.max(30, 150 - survived.length);
+  for (let i = 0; i < freshCount; i++) {
+    survived.push(createRosterMember(usedNames, newYear, 4, 1, 3));
+  }
+  return survived.slice(0, 165);
+}
+
+/**
+ * 現役150頭プールから休養間隔（最低3〜4週）＆適性に基づいて8頭を選出
+ */
+export function selectRaceFieldFromRoster(
+  roster: ActiveRosterHorse[],
+  program: ActiveMeetingProgram,
+  currentGlobalWeek: number,
+  isIntlAllowed: boolean,
+  avoidStarRaid = false,
+): HorseData[] {
+  const rested4 = roster.filter((h) => currentGlobalWeek - h.lastRunGlobalWeek >= 4);
+  const rested3 = roster.filter((h) => currentGlobalWeek - h.lastRunGlobalWeek >= 3);
+  const basePool = rested4.length >= 24 ? rested4 : rested3.length >= 8 ? rested3 : roster;
+
+  const foreignPool = basePool
+    .filter((h) => h.isForeign)
+    .sort((a, b) => scoreStarFit(b, program) - scoreStarFit(a, program));
+  const starDomesticPool = basePool
+    .filter((h) => h.isStar && !h.isForeign)
+    .sort((a, b) => scoreStarFit(b, program) - scoreStarFit(a, program));
+  const regularPool = basePool
+    .filter((h) => !h.isStar && !h.isForeign)
+    .sort((a, b) => scoreStarFit(b, program) - scoreStarFit(a, program));
+
+  let foreignCount = 0;
+  let domesticStarCount = 1;
+
+  if (avoidStarRaid) {
+    foreignCount = 0;
+    domesticStarCount = program.isGraded ? 1 : 0;
+  } else if (program.grade === 'INTL_G1' && isIntlAllowed) {
+    foreignCount = 3;
+    domesticStarCount = 4;
+  } else if (program.grade === 'G1' || program.isAltGi) {
+    domesticStarCount = 5;
+  } else if (program.grade === 'G2') {
+    domesticStarCount = 4;
+  } else if (program.grade === 'G3') {
+    domesticStarCount = 3;
+  } else {
+    domesticStarCount = Math.random() < 0.45 ? 1 : 0;
+  }
+
+  const picked: ActiveRosterHorse[] = [];
+  const usedIds = new Set<number>();
+
+  const takeShuffledFrom = (list: ActiveRosterHorse[], want: number, windowExtra: number) => {
+    const slice = list.filter((h) => !usedIds.has(h.id)).slice(0, Math.min(list.length, want + windowExtra));
+    for (let i = slice.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [slice[i], slice[j]] = [slice[j], slice[i]];
+    }
+    for (let i = 0; i < want && i < slice.length; i++) {
+      picked.push(slice[i]);
+      usedIds.add(slice[i].id);
+    }
+  };
+
+  if (foreignCount > 0) takeShuffledFrom(foreignPool, foreignCount, 3);
+  if (domesticStarCount > 0) takeShuffledFrom(starDomesticPool, domesticStarCount, 8);
+  takeShuffledFrom(regularPool, 8 - picked.length, 28);
+
+  // 万が一不足したら残余プールから補完
+  if (picked.length < 8) {
+    const fallback = basePool.filter((h) => !usedIds.has(h.id));
+    for (const h of fallback) {
+      if (picked.length >= 8) break;
+      picked.push(h);
+      usedIds.add(h.id);
+    }
+  }
+
+  // 枠順シャッフル
+  for (let i = picked.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [picked[i], picked[j]] = [picked[j], picked[i]];
+  }
+
+  return picked.slice(0, 8).map((h, idx) => ({
+    ...h,
+    waku: (idx + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8,
+    recentRuns: h.recentRuns.slice(0, 5),
   }));
 }

@@ -378,38 +378,47 @@ function drawFacilityVisualEvolutions(
     });
   }
 
-  // 3. ご当地グルメ横丁（右上広場 x:0.74..0.96, y:0.13..0.33）
+  // 3. ご当地グルメ横丁（右上広場 x:0.74..0.96, y:0.13..0.33 — 32-bitジオラマに馴染む落ち着いた彩度＋影＋輪郭）
   if (gourmetLv >= 1) {
     const stallCount = Math.min(5, gourmetLv + 1);
-    const awningCols = ['#dc2626', '#2563eb', '#d97706', '#16a34a', '#9333ea'];
+    const awningCols = ['#9e3b33', '#3b5d7a', '#a67432', '#3a6b48', '#6b4d7a'];
     for (let i = 0; i < stallCount; i++) {
       const col = i % 3;
       const row = Math.floor(i / 3);
       const sx = w * 0.745 + col * 52;
       const sy = h * 0.165 + row * 34;
-      // 屋台テント
-      ctx.fillStyle = '#f8fafc';
+      // ドロップシャドウ
+      ctx.fillStyle = 'rgba(10, 22, 14, 0.38)';
+      ctx.fillRect(sx + 2, sy + 18, 37, 4);
+      // 屋台テント本体（落ち着いた生成り色）
+      ctx.fillStyle = '#e5dfd1';
       ctx.fillRect(sx, sy + 7, 36, 13);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+      ctx.fillRect(sx, sy + 7, 36, 3);
       ctx.fillStyle = awningCols[i % awningCols.length];
       ctx.fillRect(sx - 2, sy, 40, 8);
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(sx, sy + 7, 36, 13);
-      // のぼり旗
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(sx + 38, sy - 4, 4, 16);
-      // Lv.3+: 提灯
+      ctx.strokeStyle = '#1c2620';
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(sx - 2, sy, 40, 8);
+      ctx.strokeRect(sx, sy + 8, 36, 12);
+      // のぼり旗（抑えた山吹色）
+      ctx.fillStyle = '#c9a23f';
+      ctx.fillRect(sx + 38, sy - 4, 3.5, 16);
+      ctx.strokeStyle = '#1c2620';
+      ctx.lineWidth = 0.7;
+      ctx.strokeRect(sx + 38, sy - 4, 3.5, 16);
+      // Lv.3+: 提灯（温かみのある朱色）
       if (gourmetLv >= 3) {
-        ctx.fillStyle = '#ef4444';
+        ctx.fillStyle = '#c24136';
         ctx.beginPath();
-        ctx.arc(sx + 10, sy + 10, 2.5, 0, Math.PI * 2);
-        ctx.arc(sx + 26, sy + 10, 2.5, 0, Math.PI * 2);
+        ctx.arc(sx + 10, sy + 11, 2.2, 0, Math.PI * 2);
+        ctx.arc(sx + 26, sy + 11, 2.2, 0, Math.PI * 2);
         ctx.fill();
       }
       // Lv.2+: 行列する来場客
       if (gourmetLv >= 2) {
         for (let p = 0; p < Math.min(5, gourmetLv); p++) {
-          ctx.fillStyle = p % 2 === 0 ? '#fde68a' : '#e2e8f0';
+          ctx.fillStyle = p % 2 === 0 ? '#d6c69c' : '#cbd5e1';
           ctx.fillRect(sx + 4 + p * 6, sy + 22, 2.5, 3);
         }
       }

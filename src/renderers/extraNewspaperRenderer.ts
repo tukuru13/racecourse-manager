@@ -810,6 +810,7 @@ function renderRecordHofEdition(ctx: CanvasRenderingContext2D, w: number, _h: nu
     ctx.fillStyle = '#475569';
     ctx.font = '13px "Noto Sans JP", sans-serif';
     ctx.fillText('レース開催後に距離別の公式記録が刻まれます。', rx + 16, y, rw - 32);
+    y += 28;
   } else {
     records.slice(0, 7).forEach((rec) => {
       ctx.fillStyle = '#111111';
@@ -822,6 +823,64 @@ function renderRecordHofEdition(ctx: CanvasRenderingContext2D, w: number, _h: nu
       ctx.textAlign = 'left';
       y += 25;
     });
+  }
+
+  // 記録が少ない序盤でも右欄が余白にならないよう、最新勝ち馬プロフィール・走破データ＆馬場データを補完
+  if (y < by + bh - 105) {
+    const boxY = Math.max(y + 10, by + bh - 165);
+    const boxH = by + bh - boxY - 12;
+    const latest = state.history[0] ?? null;
+
+    ctx.fillStyle = '#f6f2e7';
+    ctx.fillRect(rx + 12, boxY, rw - 24, boxH);
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(rx + 12, boxY, rw - 24, boxH);
+
+    ctx.fillStyle = '#141414';
+    ctx.fillRect(rx + 12, boxY, rw - 24, 24);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = '900 12px "Noto Sans JP", sans-serif';
+    ctx.fillText('■ 最新レース詳報 ＆ 当日馬場データ', rx + 20, boxY + 16);
+
+    ctx.fillStyle = '#111111';
+    ctx.font = 'bold 12.5px "Noto Sans JP", sans-serif';
+    if (latest) {
+      ctx.fillText(
+        `直近覇者：${latest.winnerName}（${latest.gradeLabel} ${latest.raceName}）`,
+        rx + 20,
+        boxY + 46,
+        rw - 40,
+      );
+      ctx.fillStyle = '#334155';
+      ctx.font = '12px "JetBrains Mono", "Noto Sans JP", sans-serif';
+      ctx.fillText(
+        `走破時計 ${formatFinishClock(latest.winTimeSec)} ／ ${latest.surface === 'dirt' ? 'ダ' : '芝'}${latest.distance}m（${latest.going}） ／ 単勝${latest.winnerOdds.toFixed(1)}倍`,
+        rx + 20,
+        boxY + 68,
+        rw - 40,
+      );
+      ctx.fillText(
+        `2着 ${latest.secondName ?? '—'}（差 ${latest.margin12Label ?? '快勝'}） ／ 来場 ${latest.attendance.toLocaleString()}人`,
+        rx + 20,
+        boxY + 90,
+        rw - 40,
+      );
+    } else {
+      ctx.fillText(`競馬場：${state.trackName}（直線${state.course.straightLength}m）`, rx + 20, boxY + 46, rw - 40);
+      ctx.fillStyle = '#334155';
+      ctx.font = '12px "Noto Sans JP", sans-serif';
+      ctx.fillText('初開催から距離別の公式時計・歴代名馬がここに刻まれます。', rx + 20, boxY + 70, rw - 40);
+    }
+
+    ctx.fillStyle = '#14532d';
+    ctx.font = 'bold 11.5px "JetBrains Mono", "Noto Sans JP", sans-serif';
+    ctx.fillText(
+      `馬場テレメトリ：${state.turf.going}・${state.turf.railCourse}コース ／ クッション値 ${state.turf.cushionValue} ／ 傷み ${state.turf.wear}%`,
+      rx + 20,
+      boxY + boxH - 14,
+      rw - 40,
+    );
   }
 }
 
@@ -1257,7 +1316,7 @@ export function renderExtraNewspaperCanvas(
   ctx.fillStyle = '#334155';
   ctx.font = 'bold 11px "JetBrains Mono", monospace';
   ctx.textAlign = 'left';
-  ctx.fillText('NIKKAN TURF SPORTS // RACECOURSE MANAGER VER.1 EXTRA EDITION', 34, h - 28);
+  ctx.fillText('NIKKAN TURF SPORTS // https://yohaku-labo.github.io/racecourse-manager/', 34, h - 28);
   ctx.textAlign = 'right';
   ctx.fillText(`${state.trackName} 公認広報部`, w - 34, h - 28);
 }

@@ -1,4 +1,10 @@
-import { buildRaceFieldHorses } from '../data/horseGenerator';
+import {
+  buildRaceFieldHorses,
+  createInitialActiveRoster,
+  getGlobalWeek,
+  rotateAnnualRoster,
+  selectRaceFieldFromRoster,
+} from '../data/horseGenerator';
 import { createInitialNpcs } from '../data/npcs';
 import { COURSE_PRESETS, EXISTING_CALENDAR } from '../data/presetsAndMaster';
 import { getPrefectureById } from '../data/prefectures';
@@ -124,7 +130,16 @@ function rollWeather(month: number): WeatherType {
 export function generateFieldEntries(state: GameState, program: ActiveMeetingProgram): RaceEntry[] {
   const avoidStarRaid = program.surface === 'turf' && state.turf.wear >= 85;
   const isIntl = !avoidStarRaid && program.grade === 'INTL_G1' && (state.facilityLevels.intl_quarantine ?? 0) >= 1;
-  const pool = buildRaceFieldHorses(program, isIntl, avoidStarRaid);
+  const pool =
+    state.activeRoster && state.activeRoster.length >= 16
+      ? selectRaceFieldFromRoster(
+          state.activeRoster,
+          program,
+          getGlobalWeek(state.year, state.month, state.week),
+          isIntl,
+          avoidStarRaid,
+        )
+      : buildRaceFieldHorses(program, isIntl, avoidStarRaid);
 
   const trainerSkillBoost = (state.npcs.trainer.intimacyLv - 1) * 1.2;
   const straightMod =
@@ -321,6 +336,7 @@ export function createNewGameState(
     regularMeetingWeeks: [2, 4],
     customRaces: createDefaultCustomRaces(pref.id),
     altGiOffer: null,
+    activeRoster: createInitialActiveRoster(1, 4, 2),
     currentField: [],
     activeTickets: [],
     meetingSettledThisWeek: false,
@@ -365,6 +381,10 @@ export function loadGameState(): GameState | null {
     const parsed = JSON.parse(raw) as GameState;
     if (!parsed || !parsed.initialized || typeof parsed.cash !== 'number' || !parsed.course || !parsed.accreditation) {
       return null;
+    }
+    // 旧セーブデータ移行：現役150頭ロスターが無い場合は自動生成して補完
+    if (!parsed.activeRoster || parsed.activeRoster.length < 20) {
+      parsed.activeRoster = createInitialActiveRoster(parsed.year, parsed.month, parsed.week);
     }
     return parsed;
   } catch {
@@ -441,12 +461,13 @@ export function settleCompletedLiveSession(
   // 馬場傷み更新
   const nextTurf = applyPostRaceTurfWear(state, prog.surface);
 
-  // コースレコード更新判定
+  // コースレコード更新判定（初回樹立は台帳登録のみ、既存レコード塗り替えの2回目以降のみ「更新！」扱い）
   const recKey = `${prog.surface}_${prog.distance}`;
   const prevRec = state.courseRecords[recKey];
-  const isNewRecord = !prevRec || winTimeSec < prevRec.timeSec;
+  const shouldSaveRecord = !prevRec || winTimeSec < prevRec.timeSec;
+  const isNewRecord = Boolean(prevRec && winTimeSec < prevRec.timeSec);
   const nextRecords = { ...state.courseRecords };
-  if (isNewRecord) {
+  if (shouldSaveRecord) {
     nextRecords[recKey] = {
       key: recKey,
       surface: prog.surface,
@@ -572,8 +593,46 @@ export function settleCompletedLiveSession(
   // 代替GI消化後はクリア
   const nextAltOffer = prog.isAltGi ? null : state.altGiOffer;
 
+  // 現役150頭ロスターへ今回の実戦確定結果（着順・人気・タイム・騎手・馬場）を100%整合で先頭追記＆休養カウント開始
+  const currentGWeek = getGlobalWeek(state.year, state.month, state.week);
+  const runByHorseId = new Map<number, { finishPos: number; timeSec: number; popularity: number; jockey: string }>();
+  orderedRunners.forEach((runner, idx) => {
+    runByHorseId.set(runner.entry.id, {
+      finishPos: idx + 1,
+      timeSec: Number(runner.finishTimeSec.toFixed(1)),
+      popularity: runner.entry.popularity,
+      jockey: runner.entry.jockey,
+    });
+  });
+
+  const nextActiveRoster = (state.activeRoster ?? []).map((h) => {
+    const rec = runByHorseId.get(h.id);
+    if (!rec) return h;
+    const newRun = {
+      year: state.year,
+      month: state.month,
+      week: state.week,
+      raceName: prog.name,
+      gradeLabel: prog.gradeLabel,
+      surface: prog.surface,
+      distance: prog.distance,
+      going: state.turf.going,
+      finishPos: rec.finishPos,
+      popularity: rec.popularity,
+      timeSec: rec.timeSec,
+      jockey: rec.jockey,
+      isLocal: true,
+    };
+    return {
+      ...h,
+      lastRunGlobalWeek: currentGWeek,
+      recentRuns: [newRun, ...(h.recentRuns ?? [])].slice(0, 5),
+    };
+  });
+
   const nextState: GameState = {
     ...state,
+    activeRoster: nextActiveRoster.length > 0 ? nextActiveRoster : state.activeRoster,
     meetingCount: state.meetingCount + 1,
     timeSlot: 'evening',
     cash: nextCash,
@@ -759,8 +818,15 @@ export function advanceOneWeek(state: GameState): GameState {
     nextAnnualStats = { year: nextYear, profitMan: 0, attendance: 0, meetings: 0, wearSum: 0 };
   }
 
+  // 毎年4月第1週に現役150頭プールの世代交代（加齢・老齢引退・新3歳馬補充）を実施
+  const nextActiveRoster =
+    nextMonth === 4 && nextWeek === 1 && state.activeRoster && state.activeRoster.length > 0
+      ? rotateAnnualRoster(state.activeRoster, nextYear)
+      : state.activeRoster;
+
   const draft: GameState = {
     ...state,
+    activeRoster: nextActiveRoster,
     year: nextYear,
     month: nextMonth,
     week: nextWeek as 1 | 2 | 3 | 4,
