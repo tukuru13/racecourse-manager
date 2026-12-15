@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ACCREDITATION_MILESTONES } from '../data/presetsAndMaster';
 import { BET_TYPE_LABELS } from '../engine/bettingEngine';
 import { type ActiveMeetingProgram, calculateMeetingPL } from '../engine/economyEngine';
+import { computeNationalRanking } from '../engine/rankingEngine';
 import { formatMarginFromSec, type LiveRaceSession } from '../engine/racePhysicsEngine';
 import { detectRaceDrama, type MeetingSettlementOutcome } from '../engine/simulationEngine';
 import {
@@ -43,6 +44,7 @@ interface ParkManagementViewProps {
   onOpenRaceCardTab: () => void;
   onOpenExtraTab: () => void;
   onOpenPhotoModal: () => void;
+  onOpenRanking: () => void;
 }
 
 export function formatTimeDisplay(sec: number): string {
@@ -69,6 +71,7 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
   onOpenRaceCardTab,
   onOpenExtraTab,
   onOpenPhotoModal,
+  onOpenRanking,
 }) => {
   const [showBlueprint, setShowBlueprint] = useState<boolean>(false);
   const [showMissionStageModal, setShowMissionStageModal] = useState<boolean>(false);
@@ -76,6 +79,7 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
   const dioramaStage = getDioramaStage(state);
   const dioramaStageInfo = getDioramaStageInfo(dioramaStage);
   const localStarCount = (state.localStarHorseIds ?? []).length;
+  const ranking = computeNationalRanking(state);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const blueprintRef = useRef<HTMLCanvasElement | null>(null);
   const camRigRef = useRef<CameraRigState>(createInitialCameraRig(768, 432));
@@ -359,6 +363,25 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
             </span>
           </div>
           <div className="mono" style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#86efac', fontSize: 10.5, whiteSpace: 'nowrap' }}>
+            <button
+              type="button"
+              className="tag-pill mono"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenRanking();
+              }}
+              style={{
+                background: '#78350f',
+                color: '#fef08a',
+                border: '1px solid #facc15',
+                cursor: 'pointer',
+                fontWeight: 900,
+                fontSize: 10,
+                padding: '2px 7px',
+              }}
+            >
+              🏆全国{ranking.bestRank}位 ›
+            </button>
             <span>🏟️ {dioramaStageInfo.label}</span>
             <span style={{ color: '#fde68a' }}>詳細▸</span>
           </div>

@@ -1010,6 +1010,7 @@ export const App: React.FC = () => {
             onOpenRaceCardTab={() => handleSelectTab('racecard')}
             onOpenExtraTab={() => handleSelectTab('extra')}
             onOpenPhotoModal={() => setPhotoModal({ open: true, animate: false })}
+            onOpenRanking={() => setRankingModalOpen(true)}
           />
         )}
 

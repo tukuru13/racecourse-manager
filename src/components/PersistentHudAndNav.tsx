@@ -119,7 +119,7 @@ export const PersistentHudAndNav: React.FC<PersistentHudAndNavProps> = ({
                     }}
                     title="2025年JRA実測ベース 全国11場ランキング＆10年チャレンジ詳細を開く"
                   >
-                    🏆 {ranking.remainingLabel} / 全国{ranking.bestRank}位
+                    🏆 {ranking.remainingLabel} / 全国{ranking.bestRank}位 ›
                   </button>
                 </div>
                 <div className="accreditation-mini">

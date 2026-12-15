@@ -108,8 +108,20 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       <header className="mobile-top-bar">
         <div className="mobile-top-left" onClick={onOpenRanking} role="button" tabIndex={0}>
           <div className="mobile-track-name">{state.trackName}</div>
-          <div className="mobile-date-line mono">
-            {state.year}年{state.month}月{state.week}週・🏆全国{ranking.bestRank}位
+          <div className="mobile-date-line mono" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span>{state.year}年{state.month}月{state.week}週</span>
+            <span
+              style={{
+                background: '#78350f',
+                color: '#fef08a',
+                border: '1px solid #facc15',
+                padding: '0 4px',
+                borderRadius: 3,
+                fontWeight: 900,
+              }}
+            >
+              🏆全国{ranking.bestRank}位 ›
+            </span>
           </div>
         </div>
 

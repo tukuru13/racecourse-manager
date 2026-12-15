@@ -20,6 +20,10 @@ export const NationalRankingModal: React.FC<NationalRankingModalProps> = ({ open
 
   const rk = computeNationalRanking(state);
   const rows = sortBy === 'attendance' ? rk.byAttendance : rk.byHandle;
+  const curRank = sortBy === 'attendance' ? rk.attendanceRank : rk.handleRank;
+  const nextAbove = curRank > 1 ? rows[curRank - 2] : null;
+  const gapAttendance = nextAbove ? Math.max(1, nextAbove.annualAttendance - rk.playerEntry.annualAttendance) : 0;
+  const gapHandleMan = nextAbove ? Math.max(1, nextAbove.annualHandleMan - rk.playerEntry.annualHandleMan) : 0;
 
   return (
     <ModalPortal>
@@ -55,6 +59,18 @@ export const NationalRankingModal: React.FC<NationalRankingModalProps> = ({ open
                 lineHeight: 1.5,
               }}
             >
+              {nextAbove ? (
+                <div style={{ color: '#fef08a', fontWeight: 900, marginBottom: 4 }}>
+                  🔥 次の順位（{curRank - 1}位 {nextAbove.name}）まで：
+                  {sortBy === 'attendance'
+                    ? `あと ${gapAttendance.toLocaleString()}人！`
+                    : `あと ${formatOkuMan(gapHandleMan)}！`}
+                </div>
+              ) : (
+                <div style={{ color: '#fef08a', fontWeight: 900, marginBottom: 4 }}>
+                  👑 現在 全国第1位を独走中！
+                </div>
+              )}
               <strong style={{ color: '#fde68a' }}>🎯 10年チャレンジ達成基準（10年目12月最終週決着）</strong>
               <br />
               ・<strong>RANK S（伝説の聖地）</strong>：国際GI認定（850pt）＆ 全国TOP3（入場者数または年間売上）

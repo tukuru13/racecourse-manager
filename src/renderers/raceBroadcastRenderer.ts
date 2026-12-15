@@ -37,7 +37,7 @@ export function getRunnerDioramaPosition(
 ): { x: number; y: number; facingLeft: boolean } {
   const g = getSingleLoopGeometry(w, h, state);
   const dg = getDirtLoopGeometry(w, h, state);
-  const isDirt = session.program.surface === 'dirt' && state.course.hasInnerDirt;
+  const isDirt = session.program.surface === 'dirt';
 
   const xL = isDirt ? dg.xLeft : g.xLeft;
   const xR = isDirt ? dg.xRight : g.xRight;
@@ -47,15 +47,14 @@ export function getRunnerDioramaPosition(
   let rx: number;
   let ry: number;
   if (isDirt) {
-    // 内周ダートコース（中ラチ〜内ラチの内側に余裕をもって収め、白ラチを絶対に跨がない）
-    const t = 0.20 + Math.min(1, Math.max(0, runner.laneFrac)) * 0.60;
+    // 実測ダート軌道（縦レーン広がり幅 ±1.3% 以内、白ラチ・内馬場に絶対被らない）
+    const t = Math.min(1, Math.max(0, runner.laneFrac));
     rx = dg.rxIn + dg.dirtWx * t;
     ry = dg.ryIn + dg.dirtWy * t;
   } else {
-    // 外周芝コース（仮柵 A/B/C 〜 外ラチの内側に余裕をもって収め、白ラチを絶対に跨がない）
-    const minFrac = Math.min(0.45, g.railShiftFrac + 0.14);
-    const maxFrac = 0.84;
-    const effFrac = minFrac + Math.min(1, Math.max(0, runner.laneFrac)) * (maxFrac - minFrac);
+    // 実測芝軌道（縦レーン広がり幅 ±2.8% 以内、仮柵 A/B/C 外側を走行）
+    const minFrac = Math.min(0.4, g.railShiftFrac);
+    const effFrac = minFrac + Math.min(1, Math.max(0, runner.laneFrac)) * (1 - minFrac);
     rx = g.rxIn + g.turfWx * effFrac;
     ry = g.ryIn + g.turfWy * effFrac;
   }

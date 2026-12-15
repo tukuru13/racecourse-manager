@@ -26,23 +26,21 @@ export function getDioramaStageInfo(stage: 1 | 2 | 3): { label: string; nextHint
   return { label: 'Stage 1：開業ローカル期', nextHint: '次進化：メインスタンドLv.2 または 認定250pt' };
 }
 
-function getStageDioramaFilename(state: GameState, raceSurface: 'turf' | 'dirt'): string {
+function getStageDioramaFilename(state: GameState): string {
   const stage = getDioramaStage(state);
-  const useDirtImg = raceSurface === 'dirt' && state.course.hasInnerDirt;
-  if (stage === 3) return useDirtImg ? 'stage3_grand_dirt.jpg' : 'stage3_grand.jpg';
-  if (stage === 2) return useDirtImg ? 'stage2_regional_dirt.jpg' : 'stage2_regional.jpg';
-  return useDirtImg ? 'stage1_local_dirt.jpg' : 'stage1_local.jpg';
+  if (stage === 3) return 'stage3_grand.jpg';
+  if (stage === 2) return 'stage2_regional.jpg';
+  return 'stage1_local.jpg';
 }
 
 function resolveStageDioramaImage(
   state: GameState,
-  raceSurface: 'turf' | 'dirt',
   onLoad?: () => void,
 ): { img: HTMLImageElement | null; isBakedDirt: boolean } {
-  const filename = getStageDioramaFilename(state, raceSurface);
-  const useDirtImg = raceSurface === 'dirt' && state.course.hasInnerDirt;
+  const filename = getStageDioramaFilename(state);
   if (stageImageLoaded.has(filename) && stageImageCache[filename]) {
-    return { img: stageImageCache[filename]!, isBakedDirt: useDirtImg };
+    // 新3枚ジオラマは全ステージ「芝＋内ダート一体型」
+    return { img: stageImageCache[filename]!, isBakedDirt: true };
   }
   if (!stageImageLoading.has(filename) && typeof Image !== 'undefined') {
     stageImageLoading.add(filename);
@@ -83,16 +81,21 @@ const WEAR_SEEDS = Array.from({ length: 90 }, (_, i) => ({
 }));
 
 export function getSingleLoopGeometry(w: number, h: number, state: GameState) {
-  const xLeft = 0.285 * w;
-  const xRight = 0.715 * w;
-  const cy = 0.665 * h;
-  // 外周「芝コース」（外ラチ〜中ラチ間に余裕をもって収まる座標）
-  const rxIn = 0.165 * w;
-  const ryIn = 0.194 * h;
-  const turfWx = 0.068 * w;
-  const turfWy = 0.078 * h;
-  const rxOut = rxIn + turfWx;
-  const ryOut = ryIn + turfWy;
+  // 実測座標適用（芝）：cx=0.500*W, cy=0.6335*H, rxTotal=0.411*W (左8.9%〜右91.1%), ryCenter=0.215*H (上41.85%〜下84.85%)
+  // 縦レーン広がり幅：±2.8% (turfWy = 0.056*H)
+  const cx = 0.500 * w;
+  const halfStraight = 0.195 * w;
+  const xLeft = cx - halfStraight; // 0.305 * w
+  const xRight = cx + halfStraight; // 0.695 * w
+  const cy = 0.6335 * h;
+  const rxCenter = 0.411 * w - halfStraight; // 0.216 * w
+  const ryCenter = 0.215 * h;
+  const turfWx = 0.056 * w; // ±2.8%
+  const turfWy = 0.056 * h; // ±2.8%
+  const rxIn = rxCenter - turfWx * 0.5;
+  const ryIn = ryCenter - turfWy * 0.5;
+  const rxOut = rxCenter + turfWx * 0.5;
+  const ryOut = ryCenter + turfWy * 0.5;
 
   const railIdx = state.turf.railCourse === 'A' ? 0 : state.turf.railCourse === 'B' ? 1 : 2;
   const railShiftFrac = railIdx * 0.14;
@@ -130,18 +133,23 @@ export function getSingleLoopGeometry(w: number, h: number, state: GameState) {
 }
 
 /**
- * 内周「ダートコース」専用ジオメトリ（中ラチ〜内ラチ間に馬群が完全に収まる座標）
+ * 実測座標適用（ダート）：cx=0.500*W, cy=0.617*H, rxTotal=0.315*W (左18.5%〜右81.5%), ryCenter=0.121*H (上49.6%〜下73.8%)
+ * 縦レーン広がり幅：±1.3% (dirtWy = 0.026*H) — 内馬場・白ラチに絶対被らない
  */
 export function getDirtLoopGeometry(w: number, h: number, state: GameState) {
-  const xLeft = 0.305 * w;
-  const xRight = 0.695 * w;
-  const cy = 0.665 * h;
-  const rxIn = 0.116 * w;
-  const ryIn = 0.132 * h;
-  const dirtWx = 0.030 * w;
-  const dirtWy = 0.034 * h;
-  const rxOut = rxIn + dirtWx;
-  const ryOut = ryIn + dirtWy;
+  const cx = 0.500 * w;
+  const halfStraight = 0.195 * w;
+  const xLeft = cx - halfStraight; // 0.305 * w
+  const xRight = cx + halfStraight; // 0.695 * w
+  const cy = 0.617 * h;
+  const rxCenter = 0.315 * w - halfStraight; // 0.120 * w
+  const ryCenter = 0.121 * h;
+  const dirtWx = 0.026 * w; // ±1.3%
+  const dirtWy = 0.026 * h; // ±1.3%
+  const rxIn = rxCenter - dirtWx * 0.5;
+  const ryIn = ryCenter - dirtWy * 0.5;
+  const rxOut = rxCenter + dirtWx * 0.5;
+  const ryOut = ryCenter + dirtWy * 0.5;
   const dir = state.course.direction;
   const st = state.course.straightLength;
   const goalX =
@@ -438,8 +446,8 @@ export function renderRacecourseDiorama(
   const h = logicalH ?? canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // 1. 3段階外観進化 × (芝レース=芝版 / ダートレース=ダート版) 計6枚のジオラマ画像を自動切替描画
-  const stageRes = resolveStageDioramaImage(state, program.surface, () => {
+  // 1. 新「芝＋内ダート一体型」3段階ジオラマ画像を自動切替描画（stage1_local / stage2_regional / stage3_grand）
+  const stageRes = resolveStageDioramaImage(state, () => {
     renderRacecourseDiorama(canvas, state, program, attendanceEst, logicalW, logicalH, highlightedFacilityId);
   });
   const fallbackImg = ensureDioramaImage();
