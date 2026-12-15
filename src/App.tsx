@@ -11,10 +11,12 @@ import { GradedRaceCutInOverlay } from './components/GradedRaceCutInOverlay';
 import { MarksheetBettingView } from './components/MarksheetBettingView';
 import { MobileAppShell } from './components/MobileAppShell';
 import { type OpeningModalMode, OpeningPrologueModal } from './components/OpeningPrologueModal';
+import { ModalPortal } from './components/ModalPortal';
 import { ParkManagementView } from './components/ParkManagementView';
 import { formatManYen, PersistentHudAndNav } from './components/PersistentHudAndNav';
 import { PhotoFinishModal } from './components/PhotoFinishModal';
 import { NationalRankingModal, TenYearEndingModal } from './components/RankingAndEndingModal';
+import { getDioramaStage } from './renderers/dioramaRenderer';
 import {
   MILESTONE_DEFINITIONS,
   type SecretaryMilestoneEvent,
@@ -98,6 +100,7 @@ export const App: React.FC = () => {
   const [milestoneEvent, setMilestoneEvent] = useState<SecretaryMilestoneEvent | null>(null);
   const [extraMilestone, setExtraMilestone] = useState<ExtraMilestonePayload | null>(null);
   const [rankingModalOpen, setRankingModalOpen] = useState<boolean>(false);
+  const [stageEvoBanner, setStageEvoBanner] = useState<2 | 3 | null>(null);
   const [ffModalOpen, setFfModalOpen] = useState<boolean>(false);
   const [creatorSlot, setCreatorSlot] = useState<GradedSlotKey | null>(null);
   const [lastFFReport, setLastFFReport] = useState<FastForwardReport | null>(null);
@@ -649,15 +652,21 @@ export const App: React.FC = () => {
       notify(`経営資金が不足しています（必要: ${formatManYen(cost)}）。`);
       return;
     }
+    const prevStage = getDioramaStage(state);
     const nextLevels = { ...state.facilityLevels, [facilityId]: curLv + 1 };
     const nextAcc = calculateAccreditation({ ...state, facilityLevels: nextLevels });
-    setState({
+    const nextState: GameState = {
       ...state,
       cash: state.cash - cost,
       facilityLevels: nextLevels,
       accreditation: nextAcc,
-    });
+    };
+    const nextStage = getDioramaStage(nextState);
+    setState(nextState);
     setHighlightedFacilityId(facilityId);
+    if (nextStage > prevStage && (nextStage === 2 || nextStage === 3)) {
+      setStageEvoBanner(nextStage);
+    }
     notify(`✨ ${master.name} が Lv.${curLv + 1} に進化しました！競馬場画面で外観変化を確認できます。`);
   };
 
@@ -1134,6 +1143,45 @@ export const App: React.FC = () => {
         }}
         onRestartNewGame={handleRestartFromPrologue}
       />
+
+      {stageEvoBanner && (
+        <ModalPortal>
+          <div className="modal-backdrop" onClick={() => setStageEvoBanner(null)}>
+            <div className="modal-window" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-head" style={{ background: stageEvoBanner === 3 ? '#422006' : '#0d2e1e' }}>
+                <div>
+                  <div className="mono" style={{ fontSize: 10, color: '#facc15', fontWeight: 900 }}>
+                    RACECOURSE VISUAL EVOLUTION // STAGE {stageEvoBanner}
+                  </div>
+                  <h3 style={{ margin: '3px 0 0', fontSize: 16, color: '#ffffff' }}>
+                    🏟️ 競馬場が『{stageEvoBanner === 3 ? '国際GI聖地期（Stage 3）' : '地方重賞期（Stage 2）'}』へ進化しました！
+                  </h3>
+                </div>
+              </div>
+              <div className="modal-body" style={{ fontSize: 13, color: '#e2efe7', lineHeight: 1.65 }}>
+                {stageEvoBanner === 3
+                  ? '黄金ガラス屋根の巨大グランドスタンド、ナイター照明塔、噴水庭園を備えた最高峰の国際GI聖地へ生まれ変わりました！'
+                  : '2層スタンドと賑わうグルメ横丁・パドックを備えた本格的な地方重賞開催場へ外観が進化しました！'}
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-turf" onClick={() => setStageEvoBanner(null)}>
+                  このまま経営を続ける
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-brass"
+                  onClick={() => {
+                    setStageEvoBanner(null);
+                    setActiveTab('park');
+                  }}
+                >
+                  🏇 競馬場を見る
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
 
       <FastForwardModal
         open={ffModalOpen}

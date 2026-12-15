@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { getPrefectureById } from '../data/prefectures';
-import { getCurrentMilestone } from '../engine/accreditationEngine';
 import { ensureDioramaImage } from '../renderers/dioramaRenderer';
 import {
   type NewspaperEditionMode,
@@ -15,55 +14,105 @@ interface ExtraNewspaperViewProps {
 
 export const ExtraNewspaperView: React.FC<ExtraNewspaperViewProps> = ({ state, onNotify }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cachedBlobRef = useRef<Blob | null>(null);
+  const cachedFileRef = useRef<File | null>(null);
   const [edition, setEdition] = useState<NewspaperEditionMode>('latest_race');
 
   const pref = getPrefectureById(state.prefectureId);
-  const milestone = getCurrentMilestone(state.accreditation.total);
   const latest = state.history[0] ?? null;
 
   useEffect(() => {
     const draw = () => {
-      if (canvasRef.current) {
-        renderExtraNewspaperCanvas(canvasRef.current, state, edition);
-      }
+      if (!canvasRef.current) return;
+      renderExtraNewspaperCanvas(canvasRef.current, state, edition);
+      // iOS Safari 対策：描画直後に Blob / File を事前生成して保持
+      canvasRef.current.toBlob((blob) => {
+        if (!blob) return;
+        cachedBlobRef.current = blob;
+        try {
+          cachedFileRef.current = new File([blob], 'racecourse-extra.png', { type: 'image/png' });
+        } catch {
+          cachedFileRef.current = null;
+        }
+      }, 'image/png');
     };
     ensureDioramaImage(draw);
     draw();
   }, [state, edition]);
 
+  const buildShareText = (): string => {
+    const racePart = latest
+      ? `「${latest.raceName}」は${latest.winnerName}が制覇！`
+      : `「${state.trackName}」歴史的開幕！`;
+    const raw = `【号外】${state.trackName}（${pref.name}）${racePart} #RACECOURSE_MANAGER https://yohaku-labo.github.io/racecourse-manager/`;
+    return raw.slice(0, 140);
+  };
+
   const handleDownloadPng = () => {
     if (!canvasRef.current) return;
     const link = document.createElement('a');
-    link.download = `racecourse_extra_${state.prefectureId}_y${state.year}m${state.month}.png`;
+    link.download = `racecourse-extra_${state.prefectureId}_y${state.year}m${state.month}.png`;
     link.href = canvasRef.current.toDataURL('image/png');
     link.click();
     onNotify('スポーツ新聞「号外PNG」(1200×630) を保存しました！');
   };
 
   const handleCopyClipboard = async () => {
-    if (!canvasRef.current) return;
+    const blob = cachedBlobRef.current;
+    if (!blob) {
+      handleDownloadPng();
+      return;
+    }
     try {
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvasRef.current?.toBlob((b) => resolve(b), 'image/png'),
-      );
-      if (!blob || !navigator.clipboard || typeof ClipboardItem === 'undefined') {
-        onNotify('このブラウザ環境では画像コピーに非対応のため、PNG保存をご利用ください。');
+      if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+        handleDownloadPng();
         return;
       }
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-      onNotify('号外PNG画像をクリップボードにコピーしました！Xにそのまま貼り付け可能です。');
+      onNotify('号外PNG画像をクリップボードにコピーしました！');
     } catch {
-      onNotify('クリップボードへのコピーに失敗しました。PNG保存をご利用ください。');
+      handleDownloadPng();
     }
   };
 
-  const handleShareToX = () => {
-    const racePart = latest
-      ? `直近メイン「${latest.raceName}」は${latest.winnerName}が制覇！`
-      : `いよいよ日本の第11の競馬場が開業！`;
-    const text = `【号外】${pref.name}に新設した「${state.trackName}」（JRA認定 ${state.accreditation.total}pt・${milestone.tierName}）を経営中！${racePart}\nhttps://yohaku-labo.github.io/racecourse-manager/\n#RACECOURSE_MANAGER #競馬場経営`;
-    const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+  const handleShareWithImage = async () => {
+    const shareText = buildShareText();
+    const file = cachedFileRef.current;
+    const blob = cachedBlobRef.current;
+
+    // a) iPhone Safari / Android Chrome 等：Web Share API で画像ファイル付きネイティブシェア
+    if (file && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({
+          files: [file],
+          title: 'RACECOURSE MANAGER 号外',
+          text: shareText,
+        });
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+      }
+    }
+
+    // b) PC等非対応環境：画像を自動コピー（非対応時はPNG保存）＋ X Intent を開いて貼り付け案内
+    let copied = false;
+    if (blob && navigator.clipboard && typeof ClipboardItem !== 'undefined') {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied) {
+      handleDownloadPng();
+    }
+    window.open(`https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener,noreferrer');
+    onNotify(
+      copied
+        ? '画像をコピーしました！投稿画面で貼り付け（Ctrl+V / ⌘V）してください'
+        : '画像を保存しました！X投稿画面に添付してシェアしてください',
+    );
   };
 
   return (
@@ -123,16 +172,23 @@ export const ExtraNewspaperView: React.FC<ExtraNewspaperViewProps> = ({ state, o
           />
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-          <button type="button" className="btn btn-brass" onClick={handleDownloadPng}>
-            💾 号外PNGを保存 (1200×630)
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+          <button
+            type="button"
+            className="btn btn-brass"
+            style={{ width: '100%', minHeight: 42, fontSize: 13.5 }}
+            onClick={handleShareWithImage}
+          >
+            📤 画像付きでシェア（iPhone / PC両対応）
           </button>
-          <button type="button" className="btn btn-turf" onClick={handleCopyClipboard}>
-            📋 画像をクリップボードにコピー
-          </button>
-          <button type="button" className="btn btn-outline" onClick={handleShareToX}>
-            𝕏 X (Twitter) で号外をシェア
-          </button>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <button type="button" className="btn btn-turf" onClick={handleDownloadPng}>
+              💾 画像を保存
+            </button>
+            <button type="button" className="btn btn-outline" onClick={handleCopyClipboard}>
+              📋 画像をコピー
+            </button>
+          </div>
         </div>
       </div>
 

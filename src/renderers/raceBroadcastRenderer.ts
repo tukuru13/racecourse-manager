@@ -1,7 +1,7 @@
 import type { ActiveMeetingProgram } from '../engine/economyEngine';
 import type { LiveRaceSession, LiveRunner } from '../engine/racePhysicsEngine';
 import type { GameState } from '../types/game';
-import { getSingleLoopGeometry, renderRacecourseDiorama } from './dioramaRenderer';
+import { getDirtLoopGeometry, getSingleLoopGeometry, renderRacecourseDiorama } from './dioramaRenderer';
 
 export const WAKU_COLORS: Record<number, string> = {
   1: '#ffffff',
@@ -36,23 +36,26 @@ export function getRunnerDioramaPosition(
   h: number,
 ): { x: number; y: number; facingLeft: boolean } {
   const g = getSingleLoopGeometry(w, h, state);
+  const dg = getDirtLoopGeometry(w, h, state);
   const isDirt = session.program.surface === 'dirt' && state.course.hasInnerDirt;
 
-  const xL = isDirt ? 0.305 * w : g.xLeft;
-  const xR = isDirt ? 0.695 * w : g.xRight;
-  const cy = g.cy;
+  const xL = isDirt ? dg.xLeft : g.xLeft;
+  const xR = isDirt ? dg.xRight : g.xRight;
+  const cy = isDirt ? dg.cy : g.cy;
+  const activeGoalX = isDirt ? dg.goalX : g.goalX;
 
   let rx: number;
   let ry: number;
   if (isDirt) {
-    const t = 0.12 + runner.laneFrac * 0.78;
-    rx = w * (0.09 + t * 0.045);
-    ry = h * (0.11 + t * 0.05);
+    // 内周ダートコース（中ラチ〜内ラチの内側に余裕をもって収め、白ラチを絶対に跨がない）
+    const t = 0.20 + Math.min(1, Math.max(0, runner.laneFrac)) * 0.60;
+    rx = dg.rxIn + dg.dirtWx * t;
+    ry = dg.ryIn + dg.dirtWy * t;
   } else {
-    // 現在の仮柵 (A/B/C) より外側のみを走行。逃げ馬は内ラチ沿い、差し・追込は直線で外へ持ち出す
-    const minFrac = g.railShiftFrac + 0.07;
-    const maxFrac = 0.93;
-    const effFrac = minFrac + runner.laneFrac * (maxFrac - minFrac);
+    // 外周芝コース（仮柵 A/B/C 〜 外ラチの内側に余裕をもって収め、白ラチを絶対に跨がない）
+    const minFrac = Math.min(0.45, g.railShiftFrac + 0.14);
+    const maxFrac = 0.84;
+    const effFrac = minFrac + Math.min(1, Math.max(0, runner.laneFrac)) * (maxFrac - minFrac);
     rx = g.rxIn + g.turfWx * effFrac;
     ry = g.ryIn + g.turfWy * effFrac;
   }
@@ -64,7 +67,7 @@ export function getRunnerDioramaPosition(
   const straightEntryProg =
     state.course.straightLength === 525 ? 68 : state.course.straightLength === 310 ? 77 : 73;
 
-  const goalOffset = Math.max(8, Math.min(straightLen - 8, g.goalX - xL));
+  const goalOffset = Math.max(8, Math.min(straightLen - 8, activeGoalX - xL));
   const dir = state.course.direction;
 
   // 総走行周回比率（短距離1000mなら約0.65周〜長距離3600mなら約1.9周）

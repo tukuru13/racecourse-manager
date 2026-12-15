@@ -14,6 +14,7 @@ import {
   getResodCostMan,
 } from '../engine/turfBridge';
 import { renderCourseBlueprint } from '../renderers/courseBlueprintRenderer';
+import { getDioramaStage, getDioramaStageInfo } from '../renderers/dioramaRenderer';
 import {
   type CameraRigState,
   createInitialCameraRig,
@@ -22,6 +23,7 @@ import {
 } from '../renderers/raceBroadcastRenderer';
 import type { GameState } from '../types/game';
 import { getGradeThemeColors } from './GradedRaceCutInOverlay';
+import { ModalPortal } from './ModalPortal';
 import { formatManYen } from './PersistentHudAndNav';
 
 interface ParkManagementViewProps {
@@ -69,7 +71,11 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
   onOpenPhotoModal,
 }) => {
   const [showBlueprint, setShowBlueprint] = useState<boolean>(false);
+  const [showMissionStageModal, setShowMissionStageModal] = useState<boolean>(false);
   const [showAccreditationDetails, setShowAccreditationDetails] = useState<boolean>(false);
+  const dioramaStage = getDioramaStage(state);
+  const dioramaStageInfo = getDioramaStageInfo(dioramaStage);
+  const localStarCount = (state.localStarHorseIds ?? []).length;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const blueprintRef = useRef<HTMLCanvasElement | null>(null);
   const camRigRef = useRef<CameraRigState>(createInitialCameraRig(768, 432));
@@ -316,6 +322,48 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
           </div>
         </div>
 
+        {/* ① ミッション＆進化状況コンパクトバー（1タップで達成条件・進捗バー詳細モーダルを開く） */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setShowMissionStageModal(true)}
+          style={{
+            background: '#0b1e14',
+            borderBottom: '1px solid #2b543e',
+            padding: '6px 10px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 6,
+            cursor: 'pointer',
+            fontSize: 11,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', minWidth: 0 }}>
+            <span
+              className="tag-pill"
+              style={{
+                background: state.currentMission?.completed ? '#facc15' : '#991b1b',
+                color: state.currentMission?.completed ? '#07120c' : '#ffffff',
+                fontSize: 9.5,
+              }}
+            >
+              {state.currentMission?.completed ? '✓ 達成' : '🎯 ミッション'}
+            </span>
+            <strong style={{ color: '#f3efe4' }}>
+              {state.currentMission ? state.currentMission.title : '休催・馬場養生週'}
+            </strong>
+            <span className="mono" style={{ color: '#fde68a', fontSize: 10 }}>
+              ★看板馬 {localStarCount}/3頭
+            </span>
+          </div>
+          <div className="mono" style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#86efac', fontSize: 10.5, whiteSpace: 'nowrap' }}>
+            <span>🏟️ {dioramaStageInfo.label}</span>
+            <span style={{ color: '#fde68a' }}>詳細▸</span>
+          </div>
+        </div>
+
         {/* ライブ中継上部バー（ジオラマ外枠に配置しコース・馬群を遮らない） */}
         {liveSession && (
           <div
@@ -399,46 +447,32 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
           </div>
         )}
 
-        {/* 毎開催「当日観戦ミッション」スリム帯 */}
-        {state.currentMission && program.isScheduledMeeting && (
-          <div
-            style={{
-              background: state.currentMission.completed ? '#14532d' : '#102419',
-              borderTop: '1px solid #2b543e',
-              borderBottom: '1px solid #2b543e',
-              padding: '5px 10px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 6,
-              fontSize: 11,
-            }}
-          >
-            <div style={{ color: '#f3efe4' }}>
-              <span
-                className="tag-pill"
-                style={{
-                  background: state.currentMission.completed ? '#facc15' : '#991b1b',
-                  color: state.currentMission.completed ? '#07120c' : '#ffffff',
-                  marginRight: 6,
-                  fontSize: 9.5,
-                }}
-              >
-                {state.currentMission.completed ? '✓ ミッション達成！' : '🎯 当日ミッション'}
-              </span>
-              <strong>{state.currentMission.title}</strong>
-              <span style={{ color: '#a7f3d0', marginLeft: 6, fontSize: 10.5 }}>
-                （{state.currentMission.conditionLabel}）
-              </span>
-            </div>
-            <span className="mono" style={{ color: '#fde68a', fontWeight: 900, fontSize: 10.5, whiteSpace: 'nowrap' }}>
-              報酬: +{formatManYen(state.currentMission.rewardCashMan)} / 認定+{state.currentMission.rewardAccPts}pt
-            </span>
-          </div>
-        )}
+        {/* ジオラマ枠外1行ターフビジョン（コース・馬を隠さないコンパクト常設ステータス） */}
+        <div
+          className="mono"
+          style={{
+            background: '#050e09',
+            borderTop: '1px solid #2b543e',
+            borderBottom: '1px solid #1e3f2d',
+            padding: '4px 10px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 6,
+            fontSize: 10.5,
+            color: '#86efac',
+          }}
+        >
+          <span style={{ color: '#fde68a', fontWeight: 900 }}>
+            {program.gradeLabel} {program.name}（{program.surface === 'dirt' ? 'ダート' : '芝'}{program.distance}m）
+          </span>
+          <span>
+            馬場:{state.turf.going}({state.turf.railCourse}柵) / CV:{state.turf.cushionValue} / 傷み{state.turf.wear}% / 予想来場 {plPreview.attendance.toLocaleString()}人
+          </span>
+        </div>
 
-        {/* コース下3カラム情報パネル（横画面時は右側35%縦パネルへ自動配置） */}
+        {/* ③ 本日のレース＆上位人気（経営系カードを断捨離し1〜3人気＋馬券誘導の2カラムに集約） */}
         <div
           className="park-info-strip"
           style={{
@@ -450,7 +484,7 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
             fontSize: 11,
           }}
         >
-          {/* 1. 本日の1〜3番人気 */}
+          {/* 本日の1〜3番人気 */}
           <div style={{ background: '#0e2217', border: '1px solid #244734', padding: '7px 9px' }}>
             <div className="mono" style={{ fontSize: 10, fontWeight: 900, color: '#fde68a', marginBottom: 4 }}>
               本日の上位人気（1〜3番人気）
@@ -495,47 +529,7 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
             })}
           </div>
 
-          {/* 2. 予想営業損益の簡易内訳 */}
-          <div style={{ background: '#0e2217', border: '1px solid #244734', padding: '7px 9px' }}>
-            <div className="mono" style={{ fontSize: 10, fontWeight: 900, color: '#fde68a', marginBottom: 4 }}>
-              予想営業損益の簡易内訳（{program.isScheduledMeeting ? `予想来場 ${plPreview.attendance.toLocaleString()}人` : '休催週'}）
-            </div>
-            {program.isScheduledMeeting ? (
-              <div className="mono" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#86efac' }}>
-                  <span>収入見込（馬券控除・グルメ・放映等）</span>
-                  <strong>+{formatManYen(plPreview.revenue.total)}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#fca5a5' }}>
-                  <span>支出見込（賞金・固定維持・養生等）</span>
-                  <strong>-{formatManYen(plPreview.expenses.total)}</strong>
-                </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    borderTop: '1px solid #244734',
-                    paddingTop: 3,
-                    marginTop: 2,
-                    color: plPreview.operatingProfit >= 0 ? '#fde68a' : '#f87171',
-                    fontWeight: 900,
-                  }}
-                >
-                  <span>予想営業損益（役員報酬 {formatManYen(plPreview.ownerSalaryPaid)}）</span>
-                  <span>
-                    {plPreview.operatingProfit >= 0 ? '+' : ''}
-                    {formatManYen(plPreview.operatingProfit)}
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div style={{ color: '#cbd5e1', lineHeight: 1.5 }}>
-                今週は休催・馬場養生週です（固定費発生なし・芝傷みが自然回復します）。下部バーから「▶ 次の開催日」へ進めます。
-              </div>
-            )}
-          </div>
-
-          {/* 3. 重賞開催週のマークシート誘導バナー */}
+          {/* 出馬表・マークシート誘導（財務内訳は経営タブへ集約） */}
           <div
             style={{
               background: program.isGraded && program.isScheduledMeeting && !state.meetingSettledThisWeek ? '#163d28' : '#0e2217',
@@ -551,14 +545,12 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
               <div style={{ fontWeight: 900, color: '#fde68a', fontSize: 11 }}>
                 {program.isGraded && program.isScheduledMeeting && !state.meetingSettledThisWeek
                   ? `🎫 ${program.gradeLabel} 重賞マークシート発売中！`
-                  : '📋 出馬表・オッズ確認 ＆ 進行案内'}
+                  : '📋 本日のレース・出馬表 ＆ 馬券'}
               </div>
               <div style={{ color: '#d1fae5', fontSize: 10.5, marginTop: 2, lineHeight: 1.4 }}>
                 {program.isScheduledMeeting && !state.meetingSettledThisWeek
-                  ? `特別・重賞の全レースでオーナー私財から馬券購入可能（上限¥1,000万・購入済 ${state.activeTickets.length}点）。発走は下部バーから！`
-                  : state.accreditation.total < 150
-                    ? `認定150pt到達で初のオリジナルGIII創設が解禁（現在 ${state.accreditation.total}pt）。下部バーから次の開催日へ進めます。`
-                    : '次開催の出馬表や重賞スケジュールを確認し、下部バーから進行できます。'}
+                  ? `特別・重賞の全レースでオーナー私財から馬券購入可能（購入済 ${state.activeTickets.length}点）。馬柱や★看板馬認定も出馬表から！`
+                  : '今週は休催・馬場養生週です。下部バーから次の開催日へ進めます。'}
               </div>
             </div>
             <button
@@ -574,6 +566,70 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
             </button>
           </div>
         </div>
+
+        {/* ミッション＆スタンド進化詳細モーダル（Portal化） */}
+        {showMissionStageModal && (
+          <ModalPortal>
+            <div className="modal-backdrop" onClick={() => setShowMissionStageModal(false)}>
+              <div className="modal-window" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+                <div className="modal-head" style={{ gap: 10 }}>
+                  <div>
+                    <div className="mono" style={{ fontSize: 10, color: '#facc15', fontWeight: 900 }}>
+                      MISSION &amp; RACECOURSE EVOLUTION STATUS
+                    </div>
+                    <h3 style={{ margin: '2px 0 0', fontSize: 15, color: '#ffffff' }}>
+                      🎯 ミッション・看板馬 ＆ 🏟️ 外観進化状況
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-turf"
+                    style={{ whiteSpace: 'nowrap', flexShrink: 0, minHeight: 28, padding: '4px 10px' }}
+                    onClick={() => setShowMissionStageModal(false)}
+                  >
+                    閉じる
+                  </button>
+                </div>
+                <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
+                  <div style={{ background: '#0b2216', border: '1px solid #2b543e', padding: 10 }}>
+                    <div style={{ fontWeight: 900, color: '#fde68a', marginBottom: 4 }}>🎯 本日の観戦ミッション</div>
+                    {state.currentMission ? (
+                      <>
+                        <div style={{ fontWeight: 800, color: '#ffffff' }}>{state.currentMission.title}</div>
+                        <div style={{ color: '#a7f3d0', fontSize: 11, marginTop: 2 }}>{state.currentMission.conditionLabel}</div>
+                        <div className="mono" style={{ color: '#fde68a', fontSize: 11, marginTop: 4 }}>
+                          報酬: +{formatManYen(state.currentMission.rewardCashMan)} / 認定+{state.currentMission.rewardAccPts}pt
+                          {state.currentMission.completed ? '（✓ 達成済）' : ''}
+                        </div>
+                      </>
+                    ) : (
+                      <div style={{ color: '#cbd5e1' }}>休催週のためミッション待機中です。</div>
+                    )}
+                  </div>
+
+                  <div style={{ background: '#0b2216', border: '1px solid #c49d40', padding: 10 }}>
+                    <div style={{ fontWeight: 900, color: '#fde68a', marginBottom: 4 }}>
+                      🏟️ 現在のスタンド段階：{dioramaStageInfo.label}
+                    </div>
+                    <div style={{ fontSize: 11, color: '#d1fae5', marginBottom: 6 }}>{dioramaStageInfo.nextHint}</div>
+                    <div className="mono" style={{ fontSize: 11, color: '#cbd5e1' }}>
+                      メインスタンド：Lv.{state.facilityLevels.main_stand ?? 1} / 5 ／ JRA認定：{state.accreditation.total}pt
+                    </div>
+                    <div style={{ height: 8, background: '#1e293b', borderRadius: 4, overflow: 'hidden', marginTop: 5 }}>
+                      <div
+                        style={{
+                          height: '100%',
+                          width: `${dioramaStage === 3 ? 100 : dioramaStage === 2 ? Math.min(100, Math.round((state.accreditation.total / 600) * 100)) : Math.min(100, Math.round((state.accreditation.total / 250) * 100))}%`,
+                          background: '#facc15',
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </ModalPortal>
+        )}
       </div>
 
       {/* 確定着順 ＆ JRA公式100円単位払戻金ボード */}

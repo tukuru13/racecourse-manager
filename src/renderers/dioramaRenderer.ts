@@ -11,35 +11,44 @@ const stageImageLoading = new Set<string>();
 
 export function getDioramaStage(state: GameState): 1 | 2 | 3 {
   const standLv = state.facilityLevels.main_stand ?? 1;
-  const visionLv = state.facilityLevels.turf_vision ?? 1;
-  const gourmetLv = state.facilityLevels.gourmet_street ?? 1;
-  const total = standLv + visionLv + gourmetLv;
-  if (total >= 9) return 3;
-  if (total >= 5) return 2;
+  if (standLv >= 3 || state.accreditation.total >= 600) return 3;
+  if (standLv >= 2 || state.accreditation.total >= 250) return 2;
   return 1;
 }
 
-function getStageDioramaFilename(state: GameState): string {
+export function getDioramaStageInfo(stage: 1 | 2 | 3): { label: string; nextHint: string } {
+  if (stage === 3) {
+    return { label: 'Stage 3：国際GI聖地期', nextHint: '最終外観段階に到達済' };
+  }
+  if (stage === 2) {
+    return { label: 'Stage 2：地方重賞期', nextHint: '次進化：メインスタンドLv.3 または 認定600pt' };
+  }
+  return { label: 'Stage 1：開業ローカル期', nextHint: '次進化：メインスタンドLv.2 または 認定250pt' };
+}
+
+function getStageDioramaFilename(state: GameState, raceSurface: 'turf' | 'dirt'): string {
   const stage = getDioramaStage(state);
-  const dirt = state.course.hasInnerDirt;
-  if (stage === 3) return dirt ? 'stage3_grand_dirt.jpg' : 'stage3_grand.jpg';
-  if (stage === 2) return dirt ? 'stage2_regional_dirt.jpg' : 'stage2_regional.jpg';
-  return dirt ? 'stage1_local_dirt.jpg' : 'stage1_local.jpg';
+  const useDirtImg = raceSurface === 'dirt' && state.course.hasInnerDirt;
+  if (stage === 3) return useDirtImg ? 'stage3_grand_dirt.jpg' : 'stage3_grand.jpg';
+  if (stage === 2) return useDirtImg ? 'stage2_regional_dirt.jpg' : 'stage2_regional.jpg';
+  return useDirtImg ? 'stage1_local_dirt.jpg' : 'stage1_local.jpg';
 }
 
 function resolveStageDioramaImage(
   state: GameState,
+  raceSurface: 'turf' | 'dirt',
   onLoad?: () => void,
 ): { img: HTMLImageElement | null; isBakedDirt: boolean } {
-  const filename = getStageDioramaFilename(state);
+  const filename = getStageDioramaFilename(state, raceSurface);
+  const useDirtImg = raceSurface === 'dirt' && state.course.hasInnerDirt;
   if (stageImageLoaded.has(filename) && stageImageCache[filename]) {
-    return { img: stageImageCache[filename]!, isBakedDirt: state.course.hasInnerDirt };
+    return { img: stageImageCache[filename]!, isBakedDirt: useDirtImg };
   }
   if (!stageImageLoading.has(filename) && typeof Image !== 'undefined') {
     stageImageLoading.add(filename);
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    const base = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
+    const base = `${import.meta.env.BASE_URL}`.replace(/\/?$/, '/');
     img.onload = () => {
       stageImageCache[filename] = img;
       stageImageLoaded.add(filename);
@@ -76,16 +85,17 @@ const WEAR_SEEDS = Array.from({ length: 90 }, (_, i) => ({
 export function getSingleLoopGeometry(w: number, h: number, state: GameState) {
   const xLeft = 0.285 * w;
   const xRight = 0.715 * w;
-  const cy = 0.67 * h;
-  const rxIn = 0.148 * w;
-  const ryIn = 0.18 * h;
-  const turfWx = 0.072 * w;
-  const turfWy = 0.082 * h;
+  const cy = 0.665 * h;
+  // 外周「芝コース」（外ラチ〜中ラチ間に余裕をもって収まる座標）
+  const rxIn = 0.165 * w;
+  const ryIn = 0.194 * h;
+  const turfWx = 0.068 * w;
+  const turfWy = 0.078 * h;
   const rxOut = rxIn + turfWx;
   const ryOut = ryIn + turfWy;
 
   const railIdx = state.turf.railCourse === 'A' ? 0 : state.turf.railCourse === 'B' ? 1 : 2;
-  const railShiftFrac = railIdx * 0.17;
+  const railShiftFrac = railIdx * 0.14;
   const rxRail = rxIn + turfWx * railShiftFrac;
   const ryRail = ryIn + turfWy * railShiftFrac;
 
@@ -117,6 +127,28 @@ export function getSingleLoopGeometry(w: number, h: number, state: GameState) {
     st,
     goalX,
   };
+}
+
+/**
+ * 内周「ダートコース」専用ジオメトリ（中ラチ〜内ラチ間に馬群が完全に収まる座標）
+ */
+export function getDirtLoopGeometry(w: number, h: number, state: GameState) {
+  const xLeft = 0.305 * w;
+  const xRight = 0.695 * w;
+  const cy = 0.665 * h;
+  const rxIn = 0.116 * w;
+  const ryIn = 0.132 * h;
+  const dirtWx = 0.030 * w;
+  const dirtWy = 0.034 * h;
+  const rxOut = rxIn + dirtWx;
+  const ryOut = ryIn + dirtWy;
+  const dir = state.course.direction;
+  const st = state.course.straightLength;
+  const goalX =
+    dir === 'right'
+      ? st === 310 ? 0.46 * w : st === 525 ? 0.62 * w : 0.54 * w
+      : st === 310 ? 0.54 * w : st === 525 ? 0.38 * w : 0.46 * w;
+  return { xLeft, xRight, cy, rxIn, ryIn, dirtWx, dirtWy, rxOut, ryOut, dir, goalX };
 }
 
 function traceOval(ctx: CanvasRenderingContext2D, xL: number, xR: number, cy: number, rx: number, ry: number) {
@@ -300,6 +332,7 @@ function drawFacilityVisualEvolutions(
   w: number,
   h: number,
   state: GameState,
+  program: ActiveMeetingProgram,
   highlightedFacilityId?: string | null,
 ) {
   const standLv = state.facilityLevels.main_stand ?? 1;
@@ -311,55 +344,49 @@ function drawFacilityVisualEvolutions(
 
   ctx.save();
 
-  // 1. 元の32-bitジオラマの世界観を壊さない控えめな観客ドット密度増加（スタンド・広場・入場導線）
-  const crowdDots = Math.min(110, (standLv - 1) * 20 + gourmetLv * 10 + transitLv * 12);
-  if (crowdDots > 0) {
-    for (let i = 0; i < crowdDots; i++) {
-      ctx.fillStyle =
-        i % 5 === 0
-          ? 'rgba(254, 240, 138, 0.78)'
-          : i % 3 === 0
-            ? 'rgba(252, 165, 165, 0.72)'
-            : 'rgba(241, 245, 249, 0.78)';
-      const cx = w * (0.27 + ((i * 37) % 46) * 0.01);
-      const cy = h * (0.24 + ((i * 19) % 10) * 0.0085);
-      ctx.fillRect(cx, cy, 1.8, 1.8);
-    }
+  // 1. グルメ・商業・アクセス系Lv連動：スタンド前＆右上広場の観客ドット密度と賑わい演出
+  const standCrowdDots = Math.min(120, standLv * 14 + transitLv * 16 + gourmetLv * 10);
+  for (let i = 0; i < standCrowdDots; i++) {
+    ctx.fillStyle =
+      i % 5 === 0
+        ? 'rgba(254, 240, 138, 0.80)'
+        : i % 3 === 0
+          ? 'rgba(252, 165, 165, 0.74)'
+          : 'rgba(241, 245, 249, 0.80)';
+    const cx = w * (0.28 + ((i * 37) % 44) * 0.01);
+    const cy = h * (0.24 + ((i * 19) % 10) * 0.0085);
+    ctx.fillRect(cx, cy, 1.8, 1.8);
+  }
+  const plazaDots = Math.min(70, gourmetLv * 12 + transitLv * 10);
+  for (let i = 0; i < plazaDots; i++) {
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(253, 224, 71, 0.75)' : 'rgba(248, 250, 252, 0.72)';
+    const px = w * (0.68 + ((i * 29) % 21) * 0.01);
+    const py = h * (0.19 + ((i * 17) % 13) * 0.009);
+    ctx.fillRect(px, py, 1.7, 1.7);
   }
 
-  // 2. メインスタンド Lv.3+: 四隅の控えめなナイター照明グレア（簡易四角パーツを置かず自然な光演出のみ）
-  if (standLv >= 3) {
-    const glareIntensity = standLv >= 5 ? 0.42 : standLv >= 4 ? 0.34 : 0.26;
+  // 2. 照明・ナイター系（メインスタンドLv3+）：重賞や夕方/雨天時に四隅からコースへ向かう柔らかなライトブルーム点灯
+  if (standLv >= 3 && (program.isGraded || state.timeSlot === 'evening' || state.weather === 'rain')) {
+    const glareIntensity = state.timeSlot === 'evening' ? 0.44 : program.isGraded ? 0.34 : 0.24;
     const lights: [number, number][] = [
-      [w * 0.11, h * 0.36],
-      [w * 0.89, h * 0.36],
-      [w * 0.12, h * 0.84],
-      [w * 0.88, h * 0.84],
+      [w * 0.09, h * 0.36],
+      [w * 0.91, h * 0.36],
+      [w * 0.10, h * 0.82],
+      [w * 0.90, h * 0.82],
     ];
     lights.forEach(([lx, ly]) => {
-      const glow = ctx.createRadialGradient(lx, ly, 2, lx, ly, 46);
+      const glow = ctx.createRadialGradient(lx, ly, 3, lx, ly, 62);
       glow.addColorStop(0, `rgba(254, 249, 195, ${glareIntensity})`);
-      glow.addColorStop(0.45, `rgba(253, 224, 71, ${glareIntensity * 0.38})`);
+      glow.addColorStop(0.5, `rgba(253, 224, 71, ${glareIntensity * 0.35})`);
       glow.addColorStop(1, 'rgba(254, 249, 195, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(lx, ly, 46, 0, Math.PI * 2);
+      ctx.arc(lx, ly, 62, 0, Math.PI * 2);
       ctx.fill();
     });
   }
 
-  // 3. グルメ横丁 Lv.2+: 右上広場に控えめな暖色ライトのにぎわい演出のみ（原色ベタ塗り屋台は撤去）
-  if (gourmetLv >= 2) {
-    const plazaGlow = ctx.createRadialGradient(w * 0.84, h * 0.23, 6, w * 0.84, h * 0.23, 52);
-    plazaGlow.addColorStop(0, `rgba(253, 186, 116, ${Math.min(0.28, gourmetLv * 0.055)})`);
-    plazaGlow.addColorStop(1, 'rgba(253, 186, 116, 0)');
-    ctx.fillStyle = plazaGlow;
-    ctx.beginPath();
-    ctx.arc(w * 0.84, h * 0.23, 52, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // 4. 投資直後の2秒間ゴールドハイライト枠フラッシュ
+  // 3. 投資直後の2秒間ゴールドハイライト枠フラッシュ
   if (highlightedFacilityId) {
     const zoneMap: Record<string, { x: number; y: number; w: number; h: number; label: string }> = {
       main_stand: { x: w * 0.25, y: h * 0.12, w: w * 0.50, h: h * 0.24, label: `✨ メインスタンド Lv.${standLv} 進化！` },
@@ -411,8 +438,8 @@ export function renderRacecourseDiorama(
   const h = logicalH ?? canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // 1. 3段階外観進化 × (芝のみ/内ダート併設) 計6枚のジオラマ画像を自動切替描画（未読込時は既存画像へフォールバック）
-  const stageRes = resolveStageDioramaImage(state, () => {
+  // 1. 3段階外観進化 × (芝レース=芝版 / ダートレース=ダート版) 計6枚のジオラマ画像を自動切替描画
+  const stageRes = resolveStageDioramaImage(state, program.surface, () => {
     renderRacecourseDiorama(canvas, state, program, attendanceEst, logicalW, logicalH, highlightedFacilityId);
   });
   const fallbackImg = ensureDioramaImage();
@@ -566,36 +593,29 @@ export function renderRacecourseDiorama(
     ctx.setLineDash([]);
   }
 
-  // 4. 内ダートコース：*_dirt.jpg 読込成功時は手続き型ダート帯を重ねず、重/不良時の湿り砂半透明オーバーレイのみ許可
-  if (state.course.hasInnerDirt) {
-    const xL = w * 0.31;
-    const xR = w * 0.69;
-    const cy = h * 0.665;
-    const rxOut = w * 0.146;
-    const ryOut = h * 0.165;
-    const rxIn = w * 0.112;
-    const ryIn = h * 0.126;
+  // 4. 内ダートコース：ダートレース時のみ湿り砂オーバーレイ（*_dirt.jpg読込済時は手続き型帯をオフ）
+  const dg = getDirtLoopGeometry(w, h, state);
+  const isDirtRace = program.surface === 'dirt' && state.course.hasInnerDirt;
+  if (isDirtRace) {
     const isWetDirt = state.turf.going === '重' || state.turf.going === '不良' || state.weather === 'rain';
-
     if (usingBakedDirt) {
       if (isWetDirt) {
-        const wetAlpha = state.turf.going === '不良' ? 0.32 : 0.22;
-        fillOvalBand(ctx, xL, xR, cy, rxOut, ryOut, rxIn, ryIn, `rgba(74, 52, 32, ${wetAlpha})`);
+        const wetAlpha = state.turf.going === '不良' ? 0.30 : 0.20;
+        fillOvalBand(ctx, dg.xLeft, dg.xRight, dg.cy, dg.rxOut, dg.ryOut, dg.rxIn, dg.ryIn, `rgba(74, 52, 32, ${wetAlpha})`);
       }
     } else {
-      const rxMid = (rxOut + rxIn) * 0.5;
-      const ryMid = (ryOut + ryIn) * 0.5;
+      const rxMid = (dg.rxOut + dg.rxIn) * 0.5;
+      const ryMid = (dg.ryOut + dg.ryIn) * 0.5;
       const outerSand = isWetDirt ? '#8B7355' : '#D6C5A7';
       const innerSand = isWetDirt ? '#725C42' : '#B59C77';
       ctx.save();
-      fillOvalBand(ctx, xL, xR, cy, rxOut, ryOut, rxMid, ryMid, outerSand);
-      fillOvalBand(ctx, xL, xR, cy, rxMid, ryMid, rxIn, ryIn, innerSand);
-      // 現実のJRAダート準拠：芝との境界ラチ＋内ラチをクリーンな白ラチ1本ずつで表現
-      traceOval(ctx, xL, xR, cy, rxOut, ryOut);
+      fillOvalBand(ctx, dg.xLeft, dg.xRight, dg.cy, dg.rxOut, dg.ryOut, rxMid, ryMid, outerSand);
+      fillOvalBand(ctx, dg.xLeft, dg.xRight, dg.cy, rxMid, ryMid, dg.rxIn, dg.ryIn, innerSand);
+      traceOval(ctx, dg.xLeft, dg.xRight, dg.cy, dg.rxOut, dg.ryOut);
       ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)';
       ctx.lineWidth = 1.4;
       ctx.stroke();
-      traceOval(ctx, xL, xR, cy, rxIn, ryIn);
+      traceOval(ctx, dg.xLeft, dg.xRight, dg.cy, dg.rxIn, dg.ryIn);
       ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
       ctx.lineWidth = 1.2;
       ctx.stroke();
@@ -603,15 +623,16 @@ export function renderRacecourseDiorama(
     }
   }
 
-  // 5. 自然な距離標（200m / 400m）とゴール板のみ（オレンジ直線バーなし）
-  const gyTop = g.cy - g.ryOut;
-  const gyBot = g.cy - g.ryIn;
+  // 5. 芝用／ダート用それぞれの正確なゴール板＆距離標
+  const activeGoalX = isDirtRace ? dg.goalX : g.goalX;
+  const gyTop = isDirtRace ? dg.cy - dg.ryOut : g.cy - g.ryOut;
+  const gyBot = isDirtRace ? dg.cy - dg.ryIn : g.cy - g.ryIn;
   const signDir = g.dir === 'right' ? -1 : 1;
   const pxPer200 = w * 0.095;
 
   [200, 400].forEach((m) => {
     if (m === 400 && state.course.straightLength === 310) return;
-    const px = g.goalX + signDir * (m / 200) * pxPer200;
+    const px = activeGoalX + signDir * (m / 200) * pxPer200;
     if (px > g.xLeft + 10 && px < g.xRight - 10) {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(px - 1, gyTop - 9, 2, 9);
@@ -630,25 +651,24 @@ export function renderRacecourseDiorama(
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.moveTo(g.goalX, gyTop);
-  ctx.lineTo(g.goalX, gyBot);
+  ctx.moveTo(activeGoalX, gyTop);
+  ctx.lineTo(activeGoalX, gyBot);
   ctx.stroke();
 
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(g.goalX - 2, gyTop - 15, 4, 15);
+  ctx.fillRect(activeGoalX - 2, gyTop - 15, 4, 15);
   ctx.fillStyle = '#dc2626';
   ctx.beginPath();
-  ctx.arc(g.goalX, gyTop - 15, 5.2, 0, Math.PI * 2);
+  ctx.arc(activeGoalX, gyTop - 15, 5.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // 6. 設備投資に応じた競馬場ジオラマ視覚進化（スタンド・照明塔・グルメ・駅デッキ・パドック・ハイライト）
-  drawFacilityVisualEvolutions(ctx, w, h, state, highlightedFacilityId);
-
-  // 7. 高精細2行ターフビジョン
-  drawTurfVisionBoard(ctx, w, h, state, program, attendanceEst);
+  // 6. 個別施設の環境演出（観客密度・ナイターライトブルーム・投資ハイライト）
+  drawFacilityVisualEvolutions(ctx, w, h, state, program, highlightedFacilityId);
+  void attendanceEst;
+  void drawTurfVisionBoard;
 
   // 7. 時間帯・雨天の控えめな環境トーン
   if (state.timeSlot === 'morning') {

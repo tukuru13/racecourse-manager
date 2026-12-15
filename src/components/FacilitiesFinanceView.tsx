@@ -42,6 +42,16 @@ interface FacilitiesFinanceViewProps {
   onRenovateCourse: (patch: Partial<CourseConfig>, costMan: number, label: string) => void;
 }
 
+const FACILITY_VISUAL_LABELS: Record<string, string> = {
+  main_stand: '外観反映：Lv.2で地方重賞期(Stage2)／Lv.3で国際GI聖地期(Stage3)＋ナイター照明点灯',
+  gourmet_street: '外観反映：スタンド前＆右上広場の観客ドット密度・賑わいが段階アップ',
+  transit_gate: '外観反映：スタンド前・広場の来場客密度が大幅増加',
+  drainage_turf: '外観反映：芝の緑の鮮やかさUP＆傷み褪色・雨天水たまり軽減',
+  turf_vision: '外観反映：コース下部ステータス表示・場内演出を強化',
+  paddock_media: '外観反映：中継カメラ演出＆全国ネット配分を強化',
+  intl_quarantine: '外観反映：国際GI開催・海外馬招聘を解禁',
+};
+
 export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
   state,
   program,
@@ -618,6 +628,22 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
                     </span>
                   </div>
                   <div style={{ fontSize: 11, fontWeight: 800, color: '#15803d', marginTop: 4 }}>{fac.roiLabel}</div>
+                  {FACILITY_VISUAL_LABELS[fac.id] && (
+                    <div
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 800,
+                        color: '#92400e',
+                        background: '#fef3c7',
+                        border: '1px solid #f59e0b',
+                        padding: '2px 6px',
+                        marginTop: 5,
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      ✨ {FACILITY_VISUAL_LABELS[fac.id]}
+                    </div>
+                  )}
                   <div style={{ fontSize: 11, color: '#475569', marginTop: 4, lineHeight: 1.45 }}>{fac.description}</div>
                 </div>
 
