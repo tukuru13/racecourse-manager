@@ -5,6 +5,54 @@ import type { GameState } from '../types/game';
 let cachedDiorama: HTMLImageElement | null = null;
 let dioramaLoaded = false;
 
+const stageImageCache: Record<string, HTMLImageElement | null> = {};
+const stageImageLoaded = new Set<string>();
+const stageImageLoading = new Set<string>();
+
+export function getDioramaStage(state: GameState): 1 | 2 | 3 {
+  const standLv = state.facilityLevels.main_stand ?? 1;
+  const visionLv = state.facilityLevels.turf_vision ?? 1;
+  const gourmetLv = state.facilityLevels.gourmet_street ?? 1;
+  const total = standLv + visionLv + gourmetLv;
+  if (total >= 9) return 3;
+  if (total >= 5) return 2;
+  return 1;
+}
+
+function getStageDioramaFilename(state: GameState): string {
+  const stage = getDioramaStage(state);
+  const dirt = state.course.hasInnerDirt;
+  if (stage === 3) return dirt ? 'stage3_grand_dirt.jpg' : 'stage3_grand.jpg';
+  if (stage === 2) return dirt ? 'stage2_regional_dirt.jpg' : 'stage2_regional.jpg';
+  return dirt ? 'stage1_local_dirt.jpg' : 'stage1_local.jpg';
+}
+
+function resolveStageDioramaImage(
+  state: GameState,
+  onLoad?: () => void,
+): { img: HTMLImageElement | null; isBakedDirt: boolean } {
+  const filename = getStageDioramaFilename(state);
+  if (stageImageLoaded.has(filename) && stageImageCache[filename]) {
+    return { img: stageImageCache[filename]!, isBakedDirt: state.course.hasInnerDirt };
+  }
+  if (!stageImageLoading.has(filename) && typeof Image !== 'undefined') {
+    stageImageLoading.add(filename);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const base = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
+    img.onload = () => {
+      stageImageCache[filename] = img;
+      stageImageLoaded.add(filename);
+      onLoad?.();
+    };
+    img.onerror = () => {
+      stageImageCache[filename] = null;
+    };
+    img.src = `${base}assets/diorama/${filename}`;
+  }
+  return { img: null, isBakedDirt: false };
+}
+
 export function ensureDioramaImage(onLoad?: () => void): HTMLImageElement {
   if (!cachedDiorama) {
     cachedDiorama = new Image();
@@ -363,12 +411,18 @@ export function renderRacecourseDiorama(
   const h = logicalH ?? canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // 1. 元の32-bitドット絵ジオラマ画像を高品位スムージングで滑らかにスケーリング描画
-  const img = ensureDioramaImage();
-  if (dioramaLoaded && img.naturalWidth > 0) {
+  // 1. 3段階外観進化 × (芝のみ/内ダート併設) 計6枚のジオラマ画像を自動切替描画（未読込時は既存画像へフォールバック）
+  const stageRes = resolveStageDioramaImage(state, () => {
+    renderRacecourseDiorama(canvas, state, program, attendanceEst, logicalW, logicalH, highlightedFacilityId);
+  });
+  const fallbackImg = ensureDioramaImage();
+  const activeImg = stageRes.img ?? (dioramaLoaded && fallbackImg.naturalWidth > 0 ? fallbackImg : null);
+  const usingBakedDirt = stageRes.isBakedDirt;
+
+  if (activeImg && activeImg.naturalWidth > 0) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, 0, 0, w, h);
+    ctx.drawImage(activeImg, 0, 0, w, h);
   } else {
     ctx.fillStyle = '#0d2618';
     ctx.fillRect(0, 0, w, h);
@@ -512,22 +566,41 @@ export function renderRacecourseDiorama(
     ctx.setLineDash([]);
   }
 
-  // 4. 内ダートコース（併設時のみインフィールド内周に自然な半透明ダート帯）
+  // 4. 内ダートコース：*_dirt.jpg 読込成功時は手続き型ダート帯を重ねず、重/不良時の湿り砂半透明オーバーレイのみ許可
   if (state.course.hasInnerDirt) {
-    const xL = w * 0.305;
-    const xR = w * 0.695;
-    const cy = h * 0.67;
-    const dirtCol =
-      state.turf.going === '不良'
-        ? 'rgba(104, 73, 45, 0.84)'
-        : state.weather === 'rain'
-          ? 'rgba(140, 104, 68, 0.82)'
-          : 'rgba(201, 166, 121, 0.82)';
-    fillOvalBand(ctx, xL, xR, cy, w * 0.136, h * 0.162, w * 0.09, h * 0.11, dirtCol);
-    traceOval(ctx, xL, xR, cy, w * 0.136, h * 0.162);
-    ctx.strokeStyle = 'rgba(248, 250, 252, 0.82)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    const xL = w * 0.31;
+    const xR = w * 0.69;
+    const cy = h * 0.665;
+    const rxOut = w * 0.146;
+    const ryOut = h * 0.165;
+    const rxIn = w * 0.112;
+    const ryIn = h * 0.126;
+    const isWetDirt = state.turf.going === '重' || state.turf.going === '不良' || state.weather === 'rain';
+
+    if (usingBakedDirt) {
+      if (isWetDirt) {
+        const wetAlpha = state.turf.going === '不良' ? 0.32 : 0.22;
+        fillOvalBand(ctx, xL, xR, cy, rxOut, ryOut, rxIn, ryIn, `rgba(74, 52, 32, ${wetAlpha})`);
+      }
+    } else {
+      const rxMid = (rxOut + rxIn) * 0.5;
+      const ryMid = (ryOut + ryIn) * 0.5;
+      const outerSand = isWetDirt ? '#8B7355' : '#D6C5A7';
+      const innerSand = isWetDirt ? '#725C42' : '#B59C77';
+      ctx.save();
+      fillOvalBand(ctx, xL, xR, cy, rxOut, ryOut, rxMid, ryMid, outerSand);
+      fillOvalBand(ctx, xL, xR, cy, rxMid, ryMid, rxIn, ryIn, innerSand);
+      // 現実のJRAダート準拠：芝との境界ラチ＋内ラチをクリーンな白ラチ1本ずつで表現
+      traceOval(ctx, xL, xR, cy, rxOut, ryOut);
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      traceOval(ctx, xL, xR, cy, rxIn, ryIn);
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // 5. 自然な距離標（200m / 400m）とゴール板のみ（オレンジ直線バーなし）

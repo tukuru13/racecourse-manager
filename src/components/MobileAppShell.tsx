@@ -4,6 +4,7 @@ import {
   type ActiveMeetingProgram,
   getFacilityUpgradeCost,
 } from '../engine/economyEngine';
+import { computeNationalRanking } from '../engine/rankingEngine';
 import type { FastForwardMode } from '../engine/simulationEngine';
 import {
   canShiftRail,
@@ -37,6 +38,7 @@ interface MobileAppShellProps {
   onToggleFollowCamera: () => void;
   onOpenFounding: () => void;
   onOpenRewatchPrologue: () => void;
+  onOpenRanking: () => void;
   onToggleSound: () => void;
 }
 
@@ -58,9 +60,11 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   onToggleFollowCamera,
   onOpenFounding,
   onOpenRewatchPrologue,
+  onOpenRanking,
   onToggleSound,
 }) => {
   const [activeSheet, setActiveSheet] = useState<MobileSheetType>(null);
+  const ranking = computeNationalRanking(state);
 
   const canRunNow = program.isScheduledMeeting && !state.meetingSettledThisWeek;
   const wearWarning = state.turf.wear >= 60;
@@ -102,10 +106,10 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     <div className="mobile-only">
       {/* 1. 極薄トップステータスバー（46px固定・見る専用） */}
       <header className="mobile-top-bar">
-        <div className="mobile-top-left">
+        <div className="mobile-top-left" onClick={onOpenRanking} role="button" tabIndex={0}>
           <div className="mobile-track-name">{state.trackName}</div>
           <div className="mobile-date-line mono">
-            {state.year}年{state.month}月{state.week}週・{state.weather === 'rain' ? '雨' : state.weather === 'cloudy' ? '曇' : '晴'}
+            {state.year}年{state.month}月{state.week}週・🏆全国{ranking.bestRank}位
           </div>
         </div>
 
@@ -418,6 +422,16 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                     onClick={() => playSoundTestSE()}
                   >
                     🔊 サウンドテスト（ファンファーレ・歓声確認）
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-brass"
+                    onClick={() => {
+                      setActiveSheet(null);
+                      onOpenRanking();
+                    }}
+                  >
+                    🏆 全国11場ランキング（{ranking.remainingLabel} / {ranking.bestRank}位）
                   </button>
                   <button
                     type="button"

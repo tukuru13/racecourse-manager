@@ -113,6 +113,7 @@ interface MarksheetBettingViewProps {
   onClearAllTickets: () => void;
   onStartLiveRace: () => void;
   onSkipInstantRace: () => void;
+  onToggleLocalStar?: (horseId: number) => void;
 }
 
 const WAKU_STYLES: Record<number, { bg: string; fg: string; border?: string }> = {
@@ -140,7 +141,9 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
   onBuyTickets,
   onCancelTicket,
   onClearAllTickets,
+  onToggleLocalStar,
 }) => {
+  const localStarSet = new Set(state.localStarHorseIds ?? []);
   const [betType, setBetType] = useState<BetType>('win');
   const [betMode, setBetMode] = useState<BetMode>('normal');
   const [axisId, setAxisId] = useState<number | null>(null);
@@ -379,6 +382,11 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
                     <span style={{ fontWeight: 900, fontSize: 13, color: '#111827', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {entry.name}
                     </span>
+                    {localStarSet.has(entry.id) && (
+                      <span className="tag-pill" style={{ background: '#b45309', color: '#fef08a', fontSize: 9, padding: '0 4px', flexShrink: 0 }}>
+                        ★看板馬
+                      </span>
+                    )}
                   </div>
                   <div className="mono" style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexShrink: 0 }}>
                     <strong style={{ fontSize: 13.5, color: entry.winOdds < 10 ? '#b41e1e' : '#111827' }}>
@@ -420,6 +428,27 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
                     >
                       馬柱{expandedHorseId === entry.id ? '▲' : '▼'}
                     </button>
+                    {onToggleLocalStar && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleLocalStar(entry.id);
+                        }}
+                        style={{
+                          padding: '1px 5px',
+                          borderRadius: 4,
+                          border: localStarSet.has(entry.id) ? '1px solid #d97706' : '1px solid #cbd5e1',
+                          background: localStarSet.has(entry.id) ? '#fef3c7' : '#ffffff',
+                          color: localStarSet.has(entry.id) ? '#92400e' : '#64748b',
+                          fontSize: 9.5,
+                          fontWeight: 900,
+                        }}
+                        title="★当場看板馬に認定（最大3頭・出走で来場+20%＆グルメ+25%）"
+                      >
+                        {localStarSet.has(entry.id) ? '★' : '☆'}
+                      </button>
+                    )}
                     {canBetThisWeek && (
                       <span
                         className="mono"
@@ -532,6 +561,24 @@ export const MarksheetBettingView: React.FC<MarksheetBettingViewProps> = ({
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 900 }}>{entry.name}</span>
+                          {onToggleLocalStar && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleLocalStar(entry.id)}
+                              style={{
+                                padding: '1px 5px',
+                                fontSize: 9.5,
+                                fontWeight: 900,
+                                border: localStarSet.has(entry.id) ? '1px solid #d97706' : '1px solid #cbd5e1',
+                                background: localStarSet.has(entry.id) ? '#fef3c7' : '#ffffff',
+                                color: localStarSet.has(entry.id) ? '#92400e' : '#64748b',
+                                cursor: 'pointer',
+                              }}
+                              title="★当場看板馬に認定（最大3頭・出走で来場+20%＆グルメ+25%）"
+                            >
+                              {localStarSet.has(entry.id) ? '★看板馬' : '☆看板馬'}
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="mono"

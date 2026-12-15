@@ -399,6 +399,45 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
           </div>
         )}
 
+        {/* 毎開催「当日観戦ミッション」スリム帯 */}
+        {state.currentMission && program.isScheduledMeeting && (
+          <div
+            style={{
+              background: state.currentMission.completed ? '#14532d' : '#102419',
+              borderTop: '1px solid #2b543e',
+              borderBottom: '1px solid #2b543e',
+              padding: '5px 10px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 6,
+              fontSize: 11,
+            }}
+          >
+            <div style={{ color: '#f3efe4' }}>
+              <span
+                className="tag-pill"
+                style={{
+                  background: state.currentMission.completed ? '#facc15' : '#991b1b',
+                  color: state.currentMission.completed ? '#07120c' : '#ffffff',
+                  marginRight: 6,
+                  fontSize: 9.5,
+                }}
+              >
+                {state.currentMission.completed ? '✓ ミッション達成！' : '🎯 当日ミッション'}
+              </span>
+              <strong>{state.currentMission.title}</strong>
+              <span style={{ color: '#a7f3d0', marginLeft: 6, fontSize: 10.5 }}>
+                （{state.currentMission.conditionLabel}）
+              </span>
+            </div>
+            <span className="mono" style={{ color: '#fde68a', fontWeight: 900, fontSize: 10.5, whiteSpace: 'nowrap' }}>
+              報酬: +{formatManYen(state.currentMission.rewardCashMan)} / 認定+{state.currentMission.rewardAccPts}pt
+            </span>
+          </div>
+        )}
+
         {/* コース下3カラム情報パネル（横画面時は右側35%縦パネルへ自動配置） */}
         <div
           className="park-info-strip"

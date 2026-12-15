@@ -14,6 +14,7 @@ import { type OpeningModalMode, OpeningPrologueModal } from './components/Openin
 import { ParkManagementView } from './components/ParkManagementView';
 import { formatManYen, PersistentHudAndNav } from './components/PersistentHudAndNav';
 import { PhotoFinishModal } from './components/PhotoFinishModal';
+import { NationalRankingModal, TenYearEndingModal } from './components/RankingAndEndingModal';
 import {
   MILESTONE_DEFINITIONS,
   type SecretaryMilestoneEvent,
@@ -96,6 +97,7 @@ export const App: React.FC = () => {
   }));
   const [milestoneEvent, setMilestoneEvent] = useState<SecretaryMilestoneEvent | null>(null);
   const [extraMilestone, setExtraMilestone] = useState<ExtraMilestonePayload | null>(null);
+  const [rankingModalOpen, setRankingModalOpen] = useState<boolean>(false);
   const [ffModalOpen, setFfModalOpen] = useState<boolean>(false);
   const [creatorSlot, setCreatorSlot] = useState<GradedSlotKey | null>(null);
   const [lastFFReport, setLastFFReport] = useState<FastForwardReport | null>(null);
@@ -528,16 +530,31 @@ export const App: React.FC = () => {
   };
 
   const handleSaveGradedRace = (slotKey: GradedSlotKey, updated: CustomGradedRace) => {
+    const prevRace = state.customRaces[slotKey];
+    const costMan = prevRace.created ? 300 : prevRace.creationCostMan;
+    if (state.cash < costMan) {
+      notify(`経営資金が不足しています（必要: ${formatManYen(costMan)}）。`);
+      return;
+    }
     const nextCustom = {
       ...state.customRaces,
-      [slotKey]: { ...updated, isTrialActive: isTrialConditionMet(updated) },
+      [slotKey]: { ...updated, created: true, isTrialActive: isTrialConditionMet(updated) },
     };
-    const draft: GameState = { ...state, customRaces: nextCustom };
+    const nextCash = state.cash - costMan;
+    const draft: GameState = {
+      ...state,
+      cash: nextCash,
+      cashHistory: [...state.cashHistory.slice(-19), nextCash],
+      customRaces: nextCustom,
+    };
     const nextProg = getActiveMeetingProgram(draft);
     draft.currentField = generateFieldEntries(draft, nextProg);
     setState(draft);
     setCreatorSlot(null);
-    notify(`「${updated.gradeLabel} ${updated.name}」（${updated.month}月第${updated.week}週・${updated.surface === 'dirt' ? 'ダ' : '芝'}${updated.distance}m）を編成しました！`);
+    const ageLbl = updated.ageGroup === '2yo' ? '2歳' : updated.ageGroup === '3yo' ? '3歳' : '3歳以上';
+    notify(
+      `${prevRace.created ? '条件変更' : '新設創設'}「${updated.gradeLabel} ${updated.name}」（${ageLbl}・${updated.month}月第${updated.week}週・${updated.surface === 'dirt' ? 'ダ' : '芝'}${updated.distance}m / 費用 ${formatManYen(costMan)}）`,
+    );
   };
 
   const handleQuickMoveGraded = (slotKey: GradedSlotKey, month: number, week: 1 | 2 | 3 | 4) => {
@@ -881,6 +898,24 @@ export const App: React.FC = () => {
     notify(`${master.name}とVIP交際パーティを開催！${logEntry.tag}を獲得しました（親密度 Lv.${nextLv}）。`);
   };
 
+  const handleToggleLocalStar = (horseId: number) => {
+    const cur = state.localStarHorseIds ?? [];
+    const targetHorse =
+      state.currentField.find((h) => h.id === horseId) ?? state.activeRoster?.find((h) => h.id === horseId);
+    const horseName = targetHorse?.name ?? '競走馬';
+    if (cur.includes(horseId)) {
+      setState({ ...state, localStarHorseIds: cur.filter((id) => id !== horseId) });
+      notify(`「${horseName}」の★当場看板馬指定を解除しました。`);
+      return;
+    }
+    if (cur.length >= 3) {
+      notify('★当場看板馬は最大3頭までです。他の馬を解除してから指定してください。');
+      return;
+    }
+    setState({ ...state, localStarHorseIds: [...cur, horseId] });
+    notify(`★「${horseName}」を当場看板馬に認定！（出走時に来場+20%・グルメ+25%＆専用ミッション発生）`);
+  };
+
   const isRacing = Boolean(liveSession && !liveSession.completed);
 
   return (
@@ -894,6 +929,7 @@ export const App: React.FC = () => {
         onOpenFounding={() => !isRacing && setPrologueModal({ open: true, mode: 'setup' })}
         onOpenRewatchPrologue={() => !isRacing && setPrologueModal({ open: true, mode: 'rewatch' })}
         onOpenFastForwardModal={() => !isRacing && setFfModalOpen(true)}
+        onOpenRanking={() => setRankingModalOpen(true)}
         onToggleSound={() => {
           const nextOn = !state.soundEnabled;
           if (nextOn) unlockAudioContext(true);
@@ -925,6 +961,7 @@ export const App: React.FC = () => {
         onToggleFollowCamera={() => setFollowCamera((v) => !v)}
         onOpenFounding={() => !isRacing && setPrologueModal({ open: true, mode: 'setup' })}
         onOpenRewatchPrologue={() => !isRacing && setPrologueModal({ open: true, mode: 'rewatch' })}
+        onOpenRanking={() => setRankingModalOpen(true)}
         onToggleSound={() => {
           const nextOn = !state.soundEnabled;
           if (nextOn) unlockAudioContext(true);
@@ -1005,6 +1042,7 @@ export const App: React.FC = () => {
             onClearAllTickets={handleClearAllTickets}
             onStartLiveRace={handleStartLiveRace}
             onSkipInstantRace={handleSkipInstantRace}
+            onToggleLocalStar={handleToggleLocalStar}
           />
         )}
 
@@ -1075,6 +1113,26 @@ export const App: React.FC = () => {
         state={state}
         onNotify={notify}
         onClose={() => setExtraMilestone(null)}
+      />
+
+      <NationalRankingModal
+        open={rankingModalOpen}
+        state={state}
+        onClose={() => setRankingModalOpen(false)}
+      />
+
+      <TenYearEndingModal
+        ending={state.pendingEnding ?? null}
+        state={state}
+        onContinueEndless={() => {
+          setState((prev) => ({ ...prev, endlessMode: true, pendingEnding: null }));
+          notify('エンドレスモードへ移行しました！さらなる記録と全国1位を目指しましょう。');
+        }}
+        onOpenExtraNewspaper={() => {
+          setState((prev) => ({ ...prev, endlessMode: true, pendingEnding: null }));
+          setActiveTab('extra');
+        }}
+        onRestartNewGame={handleRestartFromPrologue}
       />
 
       <FastForwardModal

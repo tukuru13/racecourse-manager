@@ -85,14 +85,20 @@ export interface OwnerMonumentMaster {
   description: string;
 }
 
-export type GradedSlotKey = 'slot_g3' | 'slot_g2' | 'slot_g1' | 'slot_intl';
+export type GradedSlotKey = 'slot_g3_1' | 'slot_g3_2' | 'slot_g2_1' | 'slot_g2_2' | 'slot_g1' | 'slot_intl';
+
+export type AgeGroup = '2yo' | '3yo' | '3yo_plus';
+
+export type HorseClass = 'COND' | 'OP' | 'G3' | 'G2' | 'G1';
 
 export interface CustomGradedRace {
   slotKey: GradedSlotKey;
-  unlockScore: 150 | 350 | 600 | 850;
+  unlockScore: 150 | 280 | 400 | 520 | 650 | 850;
+  creationCostMan: number; // 1500 / 3500 / 8000 / 15000
   grade: 'G3' | 'G2' | 'G1' | 'INTL_G1';
   gradeLabel: 'GIII' | 'GII' | 'GI' | '国際GI';
   name: string;
+  ageGroup: AgeGroup; // 2歳 / 3歳 / 3歳以上（古馬）
   surface: SurfaceType;
   distance: number; // 1000..3600 (100m step)
   month: number; // 1..12
@@ -154,8 +160,11 @@ export interface HorseData {
 }
 
 export interface ActiveRosterHorse extends HorseData {
-  age: number;
+  age: number; // 2..7
   sex: '牡' | '牝' | 'セ';
+  horseClass: HorseClass;
+  gradedTop2Count: number;
+  opWinCount: number;
   isStar?: boolean;
   lastRunGlobalWeek: number;
   recentRuns: PastRunRecord[];
@@ -312,8 +321,34 @@ export interface AnnualProgressStats {
   year: number;
   profitMan: number;
   attendance: number;
+  handleMan?: number;
   meetings: number;
   wearSum: number;
+}
+
+export interface DailyWatchMission {
+  id: string;
+  title: string;
+  conditionLabel: string;
+  kind: 'local_star_top2' | 'close_finish' | 'upset_winner' | 'good_turf_keep' | 'fast_clock';
+  targetHorseId?: number;
+  targetHorseName?: string;
+  rewardCashMan: number;
+  rewardAccPts: number;
+  completed?: boolean;
+}
+
+export interface TenYearEndingResult {
+  rank: 'S' | 'A' | 'B' | 'GAME_OVER';
+  reason: 'ten_years_complete' | 'bankrupt';
+  title: string;
+  summary: string;
+  finalAccreditation: number;
+  attendanceRank: number;
+  handleRank: number;
+  bestRank: number;
+  annualAttendance: number;
+  annualHandleMan: number;
 }
 
 export interface AnnualSettlementReport {
@@ -417,4 +452,8 @@ export interface GameState {
   annualGoals?: AnnualGoalTarget;
   annualStats?: AnnualProgressStats;
   pendingAnnualReport?: AnnualSettlementReport | null;
+  localStarHorseIds?: number[]; // 最大3頭の「★当場看板馬」
+  currentMission?: DailyWatchMission | null; // 毎開催の当日観戦ミッション
+  endlessMode?: boolean;
+  pendingEnding?: TenYearEndingResult | null;
 }

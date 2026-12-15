@@ -389,11 +389,6 @@ export function renderExtraNewspaperCanvas(
   const records = Object.values(state.courseRecords).sort(
     (a, b) => (b.year * 12 + b.month) - (a.year * 12 + a.month),
   );
-  const latestRecKey = latest ? `${latest.surface}_${latest.distance}` : null;
-  const heroRec =
-    latest?.isRecord && latestRecKey && state.courseRecords[latestRecKey]
-      ? state.courseRecords[latestRecKey]
-      : records[0] ?? null;
 
   let mainHeadline = '';
   let subHeadline = '';
@@ -416,22 +411,29 @@ export function renderExtraNewspaperCanvas(
     ribbonColor = '#C8102E';
     articleBody = `【${pref.name}発】${state.trackName}のメイン「${latest.raceName}」は${latest.winnerPop}番人気${latest.winnerName}が単勝${latest.winnerOdds.toFixed(1)}倍の激走V。${winReason}馬場は${state.turf.going}・${state.turf.railCourse}コース（傷み${state.turf.wear}%）。名物「${pref.gourmetName}」の賑わいと共に場内は興奮の渦に包まれた。`;
   } else if (mode === 'record_hof') {
-    const isJustBroken = Boolean(latest?.isRecord && heroRec && heroRec.holderName === latest.winnerName);
-    mainHeadline = isJustBroken && latest
-      ? `コースレコード更新！${latest.winnerName} ${formatFinishClock(latest.winTimeSec)}`
-      : heroRec
-        ? `公式記録特報！${heroRec.holderName} ${formatFinishClock(heroRec.timeSec)}`
-        : `${state.trackName} 歴史的レコード誕生へ`;
-    subHeadline = heroRec
-      ? `■ ${heroRec.surface === 'dirt' ? 'ダート' : '芝'}${heroRec.distance}m 公式コースレコード（${heroRec.year}年${heroRec.month}月） ／ 殿堂馬 ${Object.keys(state.hallOfFame).length}頭`
-      : `■ ${state.trackName} 公式格付け ${state.accreditation.total}pt（${milestone.tierName}）`;
-    photoKey = 'record.jpg';
-    photoCaption = isJustBroken && latest
-      ? `▲電光掲示板に刻まれた新記録${formatFinishClock(latest.winTimeSec)}！${latest.winnerName}が歴史を塗り替えた（撮影・本紙特派）`
-      : `▲${state.trackName}のターフに刻まれた公式コースレコードの瞬間（撮影・本紙特派）`;
-    verticalText = isJustBroken && latest ? `新記録${latest.winnerName}` : heroRec ? `公式記録${heroRec.holderName}` : '公式記録特報';
-    ribbonColor = '#C8102E';
-    articleBody = `【${pref.name}発】${state.trackName}で驚異の好時計が誕生した。${winReason}当日の馬場は${state.turf.going}・クッション値${state.turf.cushionValue}・傷み${state.turf.wear}%。現在の公式記録は計${records.length}距離、殿堂馬は${Object.keys(state.hallOfFame).length}頭に達し、名物「${pref.gourmetName}」を味わうファンからも拍手が鳴り止まなかった。`;
+    // 勝ち馬・レコード矛盾根治：見出し・1〜3着表・レコード馬名・時計は必ず当該レース単一リザルト(latest)から取得
+    const latestIsRec = Boolean(latest?.isRecord);
+    if (latest) {
+      mainHeadline = latestIsRec
+        ? `コースレコード更新！${latest.winnerName} ${formatFinishClock(latest.winTimeSec)}`
+        : `${latest.gradeLabel}${latest.raceName} ${latest.winnerName}が好時計V！`;
+      subHeadline = `■ ${latest.surface === 'dirt' ? 'ダート' : '芝'}${latest.distance}m（${latest.going}） 走破時計 ${formatFinishClock(latest.winTimeSec)} ／ 単勝 ${latest.winnerOdds.toFixed(1)}倍 ／ 殿堂馬 ${Object.keys(state.hallOfFame).length}頭`;
+      photoKey = 'record.jpg';
+      photoCaption = latestIsRec
+        ? `▲電光掲示板に刻まれた新記録${formatFinishClock(latest.winTimeSec)}！${latest.winnerName}が歴史を塗り替えた（撮影・本紙特派）`
+        : `▲${latest.winnerName}が力強く駆け抜けた${state.trackName}のゴール前（撮影・本紙特派）`;
+      verticalText = latestIsRec ? `新記録${latest.winnerName}` : `好時計${latest.winnerName}`;
+      ribbonColor = '#C8102E';
+      articleBody = `【${pref.name}発】${state.trackName}の「${latest.raceName}」は${latest.winnerName}が${formatFinishClock(latest.winTimeSec)}で勝利。${winReason}当日の馬場は${state.turf.going}・クッション値${state.turf.cushionValue}・傷み${state.turf.wear}%。現在の公式記録は計${records.length}距離、名物「${pref.gourmetName}」を味わう${latest.attendance.toLocaleString()}人の観衆から拍手が鳴り止まなかった。`;
+    } else {
+      mainHeadline = `${state.trackName} 歴史的レコード誕生へ`;
+      subHeadline = `■ ${state.trackName} 公式格付け ${state.accreditation.total}pt（${milestone.tierName}）`;
+      photoKey = 'record.jpg';
+      photoCaption = `▲初開催を待つ${state.trackName}のターフ（撮影・本紙特派）`;
+      verticalText = '公式記録特報';
+      ribbonColor = '#C8102E';
+      articleBody = `【${pref.name}発】${state.trackName}の開幕がいよいよ迫る。公式コースレコードと殿堂馬の歴史がここから刻まれる。`;
+    }
   } else if (mode === 'attendance_milestone') {
     mainHeadline = `${state.trackName} 累計来場${totalAttendance.toLocaleString()}人突破！`;
     subHeadline = `■ ${pref.name}の新名所として定着 ／ 認定${state.accreditation.total}pt（${milestone.tierName}） ／ 累計開催${state.meetingCount}回`;

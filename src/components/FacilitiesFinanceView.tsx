@@ -680,8 +680,13 @@ export const FacilitiesFinanceView: React.FC<FacilitiesFinanceViewProps> = ({
           <table className="jra-table">
             <tbody>
               <tr>
-                <td>馬券売上控除配分（総売上 {formatManYen(pl.handleTotal)}）</td>
-                <td className="mono" style={{ textAlign: 'right', color: '#15803d', fontWeight: 700 }}>
+                <td>
+                  競馬場 運営配分（総売上 {formatManYen(pl.handleTotal)} の 1.2〜1.4%）
+                  <div style={{ fontSize: 10, color: '#64748b' }}>
+                    (参考) 第一国庫納付金(10%)・全国プール拠出差引後の配分
+                  </div>
+                </td>
+                <td className="mono" style={{ textAlign: 'right', color: '#15803d', fontWeight: 700, whiteSpace: 'nowrap' }}>
                   +{formatManYen(pl.revenue.bettingDeduction)}
                 </td>
               </tr>

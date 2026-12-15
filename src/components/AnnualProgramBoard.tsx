@@ -14,7 +14,13 @@ interface AnnualProgramBoardProps {
   onRespondAltGi: (accept: boolean) => void;
 }
 
-const SLOT_ORDER: GradedSlotKey[] = ['slot_g3', 'slot_g2', 'slot_g1', 'slot_intl'];
+const SLOT_ORDER: GradedSlotKey[] = ['slot_g3_1', 'slot_g3_2', 'slot_g2_1', 'slot_g2_2', 'slot_g1', 'slot_intl'];
+
+const AGE_GROUP_LABELS: Record<CustomGradedRace['ageGroup'], string> = {
+  '2yo': '2歳',
+  '3yo': '3歳',
+  '3yo_plus': '3歳以上',
+};
 
 export const AnnualProgramBoard: React.FC<AnnualProgramBoardProps> = ({
   state,
@@ -119,13 +125,13 @@ export const AnnualProgramBoard: React.FC<AnnualProgramBoardProps> = ({
         </div>
       )}
 
-      {/* 2. オリジナル冠重賞 4枠クリエイト＆配置コントロール */}
+      {/* 2. オリジナル冠重賞 最大6枠クリエイト＆配置コントロール */}
       <div className="program-sheet">
         <div className="sheet-header">
           <div>
-            <h2 className="sheet-title">創設オリジナル重賞 4枠（自由命名・距離1000〜3600m・年間配置）</h2>
+            <h2 className="sheet-title">創設オリジナル重賞 最大6枠（2歳・3歳・古馬 / 自由命名・距離1000〜3600m）</h2>
             <div style={{ fontSize: 11, color: '#4e5a53', marginTop: 2 }}>
-              「条件・名称編集」で詳細クリエイト、または「カレンダー移動」を押してから下表の任意の週をクリックするとワンタップで配置変更できます。
+              認定スコアで順次解放（150/280/400/520/650/850pt）。創設後は名称・距離・世代変更を¥300万でいつでも編集できます。
             </div>
           </div>
           {quickAssignSlot && (
@@ -177,7 +183,17 @@ export const AnnualProgramBoard: React.FC<AnnualProgramBoardProps> = ({
 
                   {unlocked ? (
                     <>
-                      <div style={{ fontWeight: 900, fontSize: 14, marginTop: 6, color: '#103320' }}>{r.name}</div>
+                      <div style={{ fontWeight: 900, fontSize: 14, marginTop: 6, color: '#103320' }}>
+                        {r.name}{' '}
+                        <span className="tag-pill" style={{ background: '#0f172a', color: '#fde68a', fontSize: 10 }}>
+                          {AGE_GROUP_LABELS[r.ageGroup ?? '3yo_plus']}
+                        </span>
+                        {!r.created && (
+                          <span className="tag-pill" style={{ background: '#991b1b', color: '#ffffff', fontSize: 10, marginLeft: 4 }}>
+                            未創設（{formatManYen(r.creationCostMan)}）
+                          </span>
+                        )}
+                      </div>
                       <div className="mono" style={{ fontSize: 12, fontWeight: 700, color: '#1e293b', marginTop: 3 }}>
                         {r.month}月 第{r.week}週 / {r.surface === 'dirt' ? 'ダート' : '芝'}
                         {r.distance}m
@@ -189,7 +205,7 @@ export const AnnualProgramBoard: React.FC<AnnualProgramBoardProps> = ({
                             style={{ background: '#1e3a8a', color: '#fde68a', fontSize: 10 }}
                             title={exactTrial.targetGiName ? `${exactTrial.targetGiName}の${exactTrial.weeksBefore}週前トライアル` : undefined}
                           >
-                            ★{exactTrial.targetGiName ? `${exactTrial.targetGiName} ` : 'GI'}前哨戦ボーナス(+25%・有力馬UP)
+                            ★{exactTrial.targetGiName ? `${exactTrial.targetGiName} ` : 'GI'}前哨戦ボーナス(+20%・有力馬UP)
                           </span>
                         )}
                         {isOpenWin && (

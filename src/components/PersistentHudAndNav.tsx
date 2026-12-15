@@ -2,6 +2,7 @@ import React from 'react';
 import { getPrefectureById } from '../data/prefectures';
 import { getCurrentMilestone, getNextMilestone } from '../engine/accreditationEngine';
 import { type ActiveMeetingProgram, getFinancialAlertLevel } from '../engine/economyEngine';
+import { computeNationalRanking } from '../engine/rankingEngine';
 import type { FastForwardMode } from '../engine/simulationEngine';
 import type { ActiveTabId, GameState } from '../types/game';
 
@@ -14,6 +15,7 @@ interface PersistentHudAndNavProps {
   onOpenFounding: () => void;
   onOpenRewatchPrologue: () => void;
   onOpenFastForwardModal: () => void;
+  onOpenRanking: () => void;
   onToggleSound: () => void;
   onStartLiveRace: () => void;
   onSkipInstantRace: () => void;
@@ -40,6 +42,7 @@ export const PersistentHudAndNav: React.FC<PersistentHudAndNavProps> = ({
   onOpenFounding,
   onOpenRewatchPrologue,
   onOpenFastForwardModal,
+  onOpenRanking,
   onToggleSound,
   onStartLiveRace,
   onSkipInstantRace,
@@ -49,6 +52,7 @@ export const PersistentHudAndNav: React.FC<PersistentHudAndNavProps> = ({
   const milestone = getCurrentMilestone(state.accreditation.total);
   const nextMilestone = getNextMilestone(state.accreditation.total);
   const alertLevel = getFinancialAlertLevel(state.cash);
+  const ranking = computeNationalRanking(state);
 
   const tabs: { id: ActiveTabId; label: string }[] = [
     { id: 'park', label: '競馬場・ライブ中継' },
@@ -102,6 +106,21 @@ export const PersistentHudAndNav: React.FC<PersistentHudAndNavProps> = ({
                   <span className="tag-pill tag-date mono">
                     {state.year}年目 {state.month}月 第{state.week}週 ({state.weather === 'rain' ? '雨' : state.weather === 'cloudy' ? '曇' : '晴'})
                   </span>
+                  <button
+                    type="button"
+                    className="tag-pill mono"
+                    onClick={onOpenRanking}
+                    style={{
+                      background: '#78350f',
+                      color: '#fef08a',
+                      border: '1px solid #facc15',
+                      cursor: 'pointer',
+                      fontWeight: 900,
+                    }}
+                    title="2025年JRA実測ベース 全国11場ランキング＆10年チャレンジ詳細を開く"
+                  >
+                    🏆 {ranking.remainingLabel} / 全国{ranking.bestRank}位
+                  </button>
                 </div>
                 <div className="accreditation-mini">
                   <span style={{ fontSize: 11, fontWeight: 800, color: '#9cb8a8' }}>JRA認定</span>

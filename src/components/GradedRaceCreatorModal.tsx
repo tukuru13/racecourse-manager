@@ -8,8 +8,9 @@ import {
   type RaceNameSuggestionCard,
 } from '../engine/programEngine';
 import { renderCourseBlueprint } from '../renderers/courseBlueprintRenderer';
-import type { CustomGradedRace, GameState, GradedSlotKey, SurfaceType } from '../types/game';
+import type { AgeGroup, CustomGradedRace, GameState, GradedSlotKey, SurfaceType } from '../types/game';
 import { ModalPortal } from './ModalPortal';
+import { formatManYen } from './PersistentHudAndNav';
 
 interface GradedRaceCreatorModalProps {
   open: boolean;
@@ -21,7 +22,13 @@ interface GradedRaceCreatorModalProps {
 }
 
 const DISTANCES_100M = Array.from({ length: 27 }, (_, i) => 1000 + i * 100); // 1000m .. 3600m (100m刻み)
-const SLOT_LIST: GradedSlotKey[] = ['slot_g3', 'slot_g2', 'slot_g1', 'slot_intl'];
+const SLOT_LIST: GradedSlotKey[] = ['slot_g3_1', 'slot_g3_2', 'slot_g2_1', 'slot_g2_2', 'slot_g1', 'slot_intl'];
+
+const AGE_GROUP_OPTIONS: { id: AgeGroup; label: string; note: string }[] = [
+  { id: '2yo', label: '2歳限定', note: '賞金×0.65 / 売上×0.75（低リスク・来春クラシック候補育成）' },
+  { id: '3yo', label: '3歳限定', note: '賞金×0.90 / 売上×0.95（クラシック前哨戦ボーナス対象）' },
+  { id: '3yo_plus', label: '3歳以上（古馬）', note: '賞金×1.00 / 売上×1.10（最大売上・全国ランキング重視）' },
+];
 
 export const GradedRaceCreatorModal: React.FC<GradedRaceCreatorModalProps> = ({
   open,
@@ -33,6 +40,7 @@ export const GradedRaceCreatorModal: React.FC<GradedRaceCreatorModalProps> = ({
 }) => {
   const targetRace = state.customRaces[slotKey];
   const [name, setName] = useState<string>(targetRace.name);
+  const [ageGroup, setAgeGroup] = useState<AgeGroup>(targetRace.ageGroup ?? '3yo_plus');
   const [surface, setSurface] = useState<SurfaceType>(targetRace.surface);
   const [distance, setDistance] = useState<number>(targetRace.distance);
   const [month, setMonth] = useState<number>(targetRace.month);
@@ -43,6 +51,7 @@ export const GradedRaceCreatorModal: React.FC<GradedRaceCreatorModalProps> = ({
   useEffect(() => {
     const r = state.customRaces[slotKey];
     setName(r.name);
+    setAgeGroup(r.ageGroup ?? '3yo_plus');
     setSurface(r.surface === 'dirt' && !state.course.hasInnerDirt ? 'turf' : r.surface);
     setDistance(r.distance);
     setMonth(r.month);
@@ -65,6 +74,7 @@ export const GradedRaceCreatorModal: React.FC<GradedRaceCreatorModalProps> = ({
     () => ({
       ...targetRace,
       name: name.trim() || targetRace.name,
+      ageGroup,
       surface,
       distance,
       month,
@@ -72,7 +82,7 @@ export const GradedRaceCreatorModal: React.FC<GradedRaceCreatorModalProps> = ({
       created: true,
       isTrialActive: false,
     }),
-    [targetRace, name, surface, distance, month, week],
+    [targetRace, name, ageGroup, surface, distance, month, week],
   );
 
   if (!open) return null;
@@ -198,7 +208,30 @@ export const GradedRaceCreatorModal: React.FC<GradedRaceCreatorModalProps> = ({
 
               <div style={{ background: '#08150e', border: '1px solid #284c39', padding: 10 }}>
                 <div style={{ fontWeight: 800, color: '#fde68a', marginBottom: 6 }}>
-                  2. コース条件（芝／ダート・1000m〜3600m 100m刻み）
+                  2. 世代区分（2歳 / 3歳 / 3歳以上）＆ コース条件（芝・ダート / 1000〜3600m）
+                </div>
+                <div style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
+                  {AGE_GROUP_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className="btn"
+                      onClick={() => setAgeGroup(opt.id)}
+                      style={{
+                        flex: 1,
+                        fontSize: 11,
+                        padding: '4px 6px',
+                        background: ageGroup === opt.id ? '#c49d40' : '#12261a',
+                        color: ageGroup === opt.id ? '#07120c' : '#e2efe7',
+                        borderColor: ageGroup === opt.id ? '#fde68a' : '#2c543e',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ fontSize: 10.5, color: '#a7f3d0', marginBottom: 8 }}>
+                  {AGE_GROUP_OPTIONS.find((o) => o.id === ageGroup)?.note}
                 </div>
                 <div className="grid-2">
                   <div>
@@ -417,24 +450,42 @@ export const GradedRaceCreatorModal: React.FC<GradedRaceCreatorModalProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 6, borderTop: '1px solid #234432' }}>
-            <button type="button" className="btn btn-turf" onClick={onClose}>
-              キャンセル
-            </button>
-            <button
-              type="button"
-              className="btn btn-brass"
-              disabled={!isUnlocked || Boolean(conflict) || name.trim().length === 0}
-              onClick={() =>
-                onSave(slotKey, {
-                  ...draftRace,
-                  isTrialActive: trialActive,
-                })
-              }
-            >
-              {isUnlocked ? '✓ この条件で年間番組表に編成・保存する' : `🔒 認定${targetRace.unlockScore}pt到達後に保存可能`}
-            </button>
-          </div>
+          {(() => {
+            const actionCost = targetRace.created ? 300 : targetRace.creationCostMan;
+            const canAfford = state.cash >= actionCost;
+            return (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingTop: 6, borderTop: '1px solid #234432' }}>
+                <span className="mono" style={{ fontSize: 11, color: canAfford ? '#fde68a' : '#fca5a5' }}>
+                  {targetRace.created ? `条件・名称変更費：${formatManYen(actionCost)}` : `新規重賞創設費：${formatManYen(actionCost)}`}
+                  （現在資金：{formatManYen(state.cash)}）
+                </span>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="btn btn-turf" onClick={onClose}>
+                    キャンセル
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-brass"
+                    disabled={!isUnlocked || !canAfford || Boolean(conflict) || name.trim().length === 0}
+                    onClick={() =>
+                      onSave(slotKey, {
+                        ...draftRace,
+                        isTrialActive: trialActive,
+                      })
+                    }
+                  >
+                    {!isUnlocked
+                      ? `🔒 認定${targetRace.unlockScore}pt到達後に解放`
+                      : !canAfford
+                        ? `資金不足（必要 ${formatManYen(actionCost)}）`
+                        : targetRace.created
+                          ? `✓ 変更保存（${formatManYen(actionCost)}）`
+                          : `✓ 重賞を創設する（${formatManYen(actionCost)}）`}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

@@ -21,6 +21,7 @@ import type {
   WeatherType,
 } from '../types/game';
 import { calculateAccreditation, getCurrentMilestone } from './accreditationEngine';
+import { createDailyWatchMission, evaluateTenYearEnding } from './rankingEngine';
 import {
   calculateOfficialJraPayouts,
   type OfficialJraPayoutTable,
@@ -158,15 +159,16 @@ export function generateFieldEntries(state: GameState, program: ActiveMeetingPro
     return { horse: h, dailyForm, rating };
   });
 
+  // 1番人気の極端な偏り（1.1〜1.4倍連発）を緩和し、上位3〜4頭が2.4〜6.8倍帯で割れる現実的オッズ分布に調整
   const maxR = Math.max(...scored.map((s) => s.rating));
-  const temp = 4.8;
+  const temp = program.isGraded ? 7.6 : 6.8;
   const weights = scored.map((s) => Math.exp((s.rating - maxR) / temp));
   const sumW = weights.reduce((a, b) => a + b, 0);
 
   const rawEntries = scored.map((s, i) => {
     const winProb = weights[i] / sumW;
     // JRA準拠 控除率20% (払戻率80%) パリミュチュエル単勝・複勝オッズ
-    const winOdds = Number(Math.min(99.9, Math.max(1.3, 0.80 / winProb)).toFixed(1));
+    const winOdds = Number(Math.min(99.9, Math.max(1.8, 0.80 / winProb)).toFixed(1));
     const placeMinOdds = Number(Math.max(1.1, winOdds * 0.27 + 0.55).toFixed(1));
     const placeMaxOdds = Number(Math.max(placeMinOdds + 0.2, winOdds * 0.43 + 0.75).toFixed(1));
     return {
@@ -197,57 +199,95 @@ export function generateFieldEntries(state: GameState, program: ActiveMeetingPro
 export function createDefaultCustomRaces(prefectureId: string): Record<GradedSlotKey, CustomGradedRace> {
   const pref = getPrefectureById(prefectureId);
   return {
-    slot_g3: {
-      slotKey: 'slot_g3',
+    slot_g3_1: {
+      slotKey: 'slot_g3_1',
       unlockScore: 150,
+      creationCostMan: 1500,
       grade: 'G3',
       gradeLabel: 'GIII',
       name: `${pref.racePrefix}ステークス`,
+      ageGroup: '3yo_plus',
       surface: 'turf',
       distance: 1600,
       month: 7,
       week: 3,
       isTrialActive: false,
-      created: true,
+      created: false,
     },
-    slot_g2: {
-      slotKey: 'slot_g2',
-      unlockScore: 350,
+    slot_g3_2: {
+      slotKey: 'slot_g3_2',
+      unlockScore: 280,
+      creationCostMan: 1500,
+      grade: 'G3',
+      gradeLabel: 'GIII',
+      name: `${pref.racePrefix}2歳S`,
+      ageGroup: '2yo',
+      surface: 'turf',
+      distance: 1600,
+      month: 8,
+      week: 4,
+      isTrialActive: false,
+      created: false,
+    },
+    slot_g2_1: {
+      slotKey: 'slot_g2_1',
+      unlockScore: 400,
+      creationCostMan: 3500,
+      grade: 'G2',
+      gradeLabel: 'GII',
+      name: `${pref.motifs[0]}トライアル`,
+      ageGroup: '3yo',
+      surface: 'turf',
+      distance: 2000,
+      month: 3,
+      week: 3,
+      isTrialActive: true,
+      created: false,
+    },
+    slot_g2_2: {
+      slotKey: 'slot_g2_2',
+      unlockScore: 520,
+      creationCostMan: 3500,
       grade: 'G2',
       gradeLabel: 'GII',
       name: `${pref.motifs[0]}大賞典`,
+      ageGroup: '3yo_plus',
       surface: 'turf',
       distance: 2000,
       month: 9,
       week: 4,
       isTrialActive: true,
-      created: true,
+      created: false,
     },
     slot_g1: {
       slotKey: 'slot_g1',
-      unlockScore: 600,
+      unlockScore: 650,
+      creationCostMan: 8000,
       grade: 'G1',
       gradeLabel: 'GI',
       name: `${pref.racePrefix}グランプリ`,
+      ageGroup: '3yo_plus',
       surface: 'turf',
       distance: 2400,
       month: 11,
       week: 2,
       isTrialActive: false,
-      created: true,
+      created: false,
     },
     slot_intl: {
       slotKey: 'slot_intl',
       unlockScore: 850,
+      creationCostMan: 15000,
       grade: 'INTL_G1',
       gradeLabel: '国際GI',
       name: `${pref.racePrefix}インターナショナルC`,
+      ageGroup: '3yo_plus',
       surface: 'turf',
       distance: 2400,
       month: 12,
       week: 2,
       isTrialActive: false,
-      created: true,
+      created: false,
     },
   };
 }
@@ -358,6 +398,7 @@ export function createNewGameState(
 
   const prog = getActiveMeetingProgram(baseState);
   baseState.currentField = generateFieldEntries(baseState, prog);
+  baseState.currentMission = createDailyWatchMission(baseState, prog);
   return baseState;
 }
 
@@ -382,8 +423,26 @@ export function loadGameState(): GameState | null {
     if (!parsed || !parsed.initialized || typeof parsed.cash !== 'number' || !parsed.course || !parsed.accreditation) {
       return null;
     }
-    // 旧セーブデータ移行：現役150頭ロスターが無い場合は自動生成して補完
-    if (!parsed.activeRoster || parsed.activeRoster.length < 20) {
+    // 旧セーブデータ移行：6枠重賞（2歳/3歳/古馬）＆現役150頭ロスターを自動補完
+    const defaults6 = createDefaultCustomRaces(parsed.prefectureId || 'tokyo');
+    const oldRaces = parsed.customRaces as Record<string, Partial<CustomGradedRace>> | undefined;
+    if (!oldRaces || !oldRaces.slot_g3_1 || !oldRaces.slot_g2_1) {
+      const migrated: Record<GradedSlotKey, CustomGradedRace> = { ...defaults6 };
+      if (oldRaces?.slot_g3) {
+        migrated.slot_g3_1 = { ...defaults6.slot_g3_1, ...oldRaces.slot_g3, slotKey: 'slot_g3_1', unlockScore: 150, creationCostMan: 1500, ageGroup: oldRaces.slot_g3.ageGroup ?? '3yo_plus' };
+      }
+      if (oldRaces?.slot_g2) {
+        migrated.slot_g2_2 = { ...defaults6.slot_g2_2, ...oldRaces.slot_g2, slotKey: 'slot_g2_2', unlockScore: 520, creationCostMan: 3500, ageGroup: oldRaces.slot_g2.ageGroup ?? '3yo_plus' };
+      }
+      if (oldRaces?.slot_g1) {
+        migrated.slot_g1 = { ...defaults6.slot_g1, ...oldRaces.slot_g1, slotKey: 'slot_g1', unlockScore: 650, creationCostMan: 8000, ageGroup: oldRaces.slot_g1.ageGroup ?? '3yo_plus' };
+      }
+      if (oldRaces?.slot_intl) {
+        migrated.slot_intl = { ...defaults6.slot_intl, ...oldRaces.slot_intl, slotKey: 'slot_intl', unlockScore: 850, creationCostMan: 15000, ageGroup: oldRaces.slot_intl.ageGroup ?? '3yo_plus' };
+      }
+      parsed.customRaces = migrated;
+    }
+    if (!parsed.activeRoster || parsed.activeRoster.length < 20 || !parsed.activeRoster[0].horseClass) {
       parsed.activeRoster = createInitialActiveRoster(parsed.year, parsed.month, parsed.week);
     }
     return parsed;
@@ -580,18 +639,43 @@ export function settleCompletedLiveSession(
     };
   }
 
-  // 年間集計を更新
+  // 年間集計を更新（全国11場ランキング用の年間売上 handleMan も合算）
   const prevAnnual: AnnualProgressStats =
     state.annualStats && state.annualStats.year === state.year
       ? state.annualStats
-      : { year: state.year, profitMan: 0, attendance: 0, meetings: 0, wearSum: 0 };
+      : { year: state.year, profitMan: 0, attendance: 0, handleMan: 0, meetings: 0, wearSum: 0 };
   const nextAnnualStats: AnnualProgressStats = {
     year: state.year,
     profitMan: prevAnnual.profitMan + pl.operatingProfit,
     attendance: prevAnnual.attendance + pl.attendance,
+    handleMan: (prevAnnual.handleMan ?? 0) + pl.handleTotal,
     meetings: prevAnnual.meetings + 1,
     wearSum: prevAnnual.wearSum + state.turf.wear,
   };
+
+  // 当日観戦ミッション達成判定（達成でスポンサーボーナス＋認定pt加算）
+  let missionBonusCash = 0;
+  let missionBonusAcc = 0;
+  let nextMission = state.currentMission ?? null;
+  if (nextMission && !nextMission.completed) {
+    let achieved = false;
+    if (nextMission.kind === 'local_star_top2' && nextMission.targetHorseId) {
+      achieved = winner.id === nextMission.targetHorseId || second.id === nextMission.targetHorseId;
+    } else if (nextMission.kind === 'close_finish') {
+      achieved = completedSession.margin12Sec <= 0.16;
+    } else if (nextMission.kind === 'good_turf_keep') {
+      achieved = nextTurf.wear <= 40;
+    } else if (nextMission.kind === 'upset_winner') {
+      achieved = winner.popularity >= 4;
+    } else if (nextMission.kind === 'fast_clock') {
+      achieved = state.turf.going === '良' || state.turf.going === '稍重';
+    }
+    if (achieved) {
+      missionBonusCash = nextMission.rewardCashMan;
+      missionBonusAcc = nextMission.rewardAccPts;
+      nextMission = { ...nextMission, completed: true };
+    }
+  }
 
   // 代替GI消化後はクリア
   const nextAltOffer = prog.isAltGi ? null : state.altGiOffer;
@@ -626,8 +710,19 @@ export function settleCompletedLiveSession(
       jockey: rec.jockey,
       isLocal: true,
     };
+    const nextGradedTop2 = h.gradedTop2Count + (prog.isGraded && rec.finishPos <= 2 ? 1 : 0);
+    const nextOpWin = h.opWinCount + (!prog.isGraded && rec.finishPos === 1 ? 1 : 0);
+    let nextClass = h.horseClass;
+    if ((prog.grade === 'G1' || prog.grade === 'INTL_G1') && rec.finishPos <= 2) nextClass = 'G1';
+    else if (prog.grade === 'G2' && rec.finishPos <= 2 && nextClass !== 'G1') nextClass = 'G2';
+    else if (prog.grade === 'G3' && rec.finishPos <= 2 && (nextClass === 'COND' || nextClass === 'OP')) nextClass = 'G3';
+    else if (nextOpWin >= 1 && nextClass === 'COND') nextClass = 'OP';
+
     return {
       ...h,
+      horseClass: nextClass,
+      gradedTop2Count: nextGradedTop2,
+      opWinCount: nextOpWin,
       lastRunGlobalWeek: currentGWeek,
       recentRuns: [newRun, ...(h.recentRuns ?? [])].slice(0, 5),
     };
@@ -638,27 +733,46 @@ export function settleCompletedLiveSession(
     activeRoster: nextActiveRoster.length > 0 ? nextActiveRoster : state.activeRoster,
     meetingCount: state.meetingCount + 1,
     timeSlot: 'evening',
-    cash: nextCash,
+    cash: nextCash + missionBonusCash,
     wallet: nextWallet,
     ownerBridgeDebt: nextDebt,
     repayPerMeeting: nextDebt === 0 ? 0 : state.repayPerMeeting,
     bankLoan: nextBankLoan,
     turf: nextTurf,
-    accreditation: nextAccreditation,
-    cumulativeGradedPoints: nextCumGraded,
+    accreditation: missionBonusAcc > 0
+      ? calculateAccreditation({
+          ...state,
+          turf: nextTurf,
+          cumulativeGradedPoints: nextCumGraded + missionBonusAcc,
+          recentHandleAvg: nextRecentHandle,
+        })
+      : nextAccreditation,
+    cumulativeGradedPoints: nextCumGraded + missionBonusAcc,
     recentHandleAvg: nextRecentHandle,
     fanHype: nextHype,
     activeTickets: [],
     meetingSettledThisWeek: true,
     lastPL: pl,
-    cashHistory: [...state.cashHistory.slice(-19), nextCash],
+    cashHistory: [...state.cashHistory.slice(-19), nextCash + missionBonusCash],
     history: [historyItem, ...state.history].slice(0, 48),
     hallOfFame: nextHof,
     courseRecords: nextRecords,
     altGiOffer: nextAltOffer,
     raceChampions: nextRaceChampions,
     annualStats: nextAnnualStats,
+    currentMission: nextMission,
   };
+
+  // 大幅債務超過（-¥3,000万未満）＋融資枠枯渇（銀行ローン返済中＆つなぎ融資返済中）で経営破綻GAME OVER
+  if (
+    !state.endlessMode &&
+    !nextState.pendingEnding &&
+    nextState.cash < -3000 &&
+    Boolean(nextState.bankLoan) &&
+    nextState.ownerBridgeDebt > 0
+  ) {
+    nextState.pendingEnding = evaluateTenYearEnding(nextState, 'bankrupt');
+  }
 
   return {
     nextState,
@@ -789,11 +903,11 @@ export function advanceOneWeek(state: GameState): GameState {
               ? 'C'
               : 'D';
 
-    // 年度末「国庫納付金・法人税（年間純利益の35%）」を徴収し青天井インフレを抑制
-    const taxPaidMan = nextAnnualStats.profitMan > 0 ? Math.round(nextAnnualStats.profitMan * 0.35) : 0;
+    // Ver.2.0: 年末法人税(35%)は撤廃(0%)。代わりに毎開催のJRA第一国庫納付金(10%)・全国プール拠出差引後配分(1.2〜1.4%)で厳密管理
+    const taxPaidMan = 0;
     const bonusCashMan = rank === 'S' ? 1200 : rank === 'A' ? 600 : rank === 'B' ? 250 : 0;
     const bonusWalletMan = rank === 'S' ? 120 : rank === 'A' ? 60 : rank === 'B' ? 25 : 0;
-    nextCash = nextCash - taxPaidMan + bonusCashMan;
+    nextCash = nextCash + bonusCashMan;
     nextWallet += bonusWalletMan;
 
     const summaryMap: Record<AnnualSettlementReport['rank'], string> = {
@@ -819,10 +933,16 @@ export function advanceOneWeek(state: GameState): GameState {
     };
 
     nextAnnualGoals = createAnnualGoals(nextYear, state.accreditation.total);
-    nextAnnualStats = { year: nextYear, profitMan: 0, attendance: 0, meetings: 0, wearSum: 0 };
+    nextAnnualStats = { year: nextYear, profitMan: 0, attendance: 0, handleMan: 0, meetings: 0, wearSum: 0 };
   }
 
-  // 毎年4月第1週に現役150頭プールの世代交代（加齢・老齢引退・新3歳馬補充）を実施
+  // 10年目12月最終週終了時に10年チャレンジ決着エンディングを自動判定
+  const pendingEnding =
+    !state.endlessMode && !state.pendingEnding && state.year === 10 && state.month === 12 && state.week === 4
+      ? evaluateTenYearEnding(state, 'ten_years_complete')
+      : state.pendingEnding ?? null;
+
+  // 毎年4月第1週に現役150頭プールの世代交代（加齢・老齢引退・新2歳馬補充）を実施
   const nextActiveRoster =
     nextMonth === 4 && nextWeek === 1 && state.activeRoster && state.activeRoster.length > 0
       ? rotateAnnualRoster(state.activeRoster, nextYear)
@@ -847,16 +967,17 @@ export function advanceOneWeek(state: GameState): GameState {
     annualGoals: nextAnnualGoals,
     annualStats: nextAnnualStats,
     pendingAnnualReport,
+    pendingEnding,
   };
 
   const nextAccreditation = calculateAccreditation(draft);
   const prog = getActiveMeetingProgram({ ...draft, accreditation: nextAccreditation });
   const field = generateFieldEntries({ ...draft, accreditation: nextAccreditation }, prog);
+  const withField = { ...draft, accreditation: nextAccreditation, currentField: field };
 
   return {
-    ...draft,
-    accreditation: nextAccreditation,
-    currentField: field,
+    ...withField,
+    currentMission: createDailyWatchMission(withField, prog),
   };
 }
 

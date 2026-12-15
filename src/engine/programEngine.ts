@@ -1,6 +1,6 @@
 import { EXISTING_CALENDAR, RACE_NAME_SUFFIXES } from '../data/presetsAndMaster';
 import { getPrefectureById } from '../data/prefectures';
-import type { CustomGradedRace, GameState, GradedSlotKey, SurfaceType } from '../types/game';
+import type { AgeGroup, CustomGradedRace, GameState, GradedSlotKey, SurfaceType } from '../types/game';
 
 export interface TrialEvaluation {
   isTrial: boolean;
@@ -13,50 +13,65 @@ export interface MajorJraGiSlot {
   month: number;
   week: 1 | 2 | 3 | 4;
   surface: SurfaceType;
+  distance: number;
+  ageGroup: AgeGroup;
 }
 
 /**
- * 年間主要JRA GIカレンダー（前哨戦・トライアル判定の基準）
+ * 年間主要JRA GIカレンダー（前哨戦・トライアル厳密判定の基準：馬場・距離・世代区分・3〜5週前）
  */
 export const MAJOR_JRA_GIS: MajorJraGiSlot[] = [
-  { name: 'フェブラリーS', month: 2, week: 3, surface: 'dirt' },
-  { name: '高松宮記念', month: 3, week: 4, surface: 'turf' },
-  { name: '大阪杯', month: 4, week: 1, surface: 'turf' },
-  { name: '桜花賞', month: 4, week: 2, surface: 'turf' },
-  { name: '皐月賞', month: 4, week: 3, surface: 'turf' },
-  { name: '天皇賞（春）', month: 5, week: 1, surface: 'turf' },
-  { name: 'NHKマイルC', month: 5, week: 2, surface: 'turf' },
-  { name: 'ヴィクトリアマイル', month: 5, week: 3, surface: 'turf' },
-  { name: 'オークス', month: 5, week: 3, surface: 'turf' },
-  { name: '日本ダービー', month: 5, week: 4, surface: 'turf' },
-  { name: '安田記念', month: 6, week: 1, surface: 'turf' },
-  { name: '宝塚記念', month: 6, week: 4, surface: 'turf' },
-  { name: 'スプリンターズS', month: 9, week: 4, surface: 'turf' },
-  { name: '秋華賞', month: 10, week: 3, surface: 'turf' },
-  { name: '菊花賞', month: 10, week: 4, surface: 'turf' },
-  { name: '天皇賞（秋）', month: 10, week: 4, surface: 'turf' },
-  { name: 'エリザベス女王杯', month: 11, week: 2, surface: 'turf' },
-  { name: 'マイルCS', month: 11, week: 3, surface: 'turf' },
-  { name: 'ジャパンC', month: 11, week: 4, surface: 'turf' },
-  { name: 'チャンピオンズC', month: 12, week: 1, surface: 'dirt' },
-  { name: '有馬記念', month: 12, week: 4, surface: 'turf' },
+  { name: 'フェブラリーS', month: 2, week: 3, surface: 'dirt', distance: 1600, ageGroup: '3yo_plus' },
+  { name: '高松宮記念', month: 3, week: 4, surface: 'turf', distance: 1200, ageGroup: '3yo_plus' },
+  { name: '大阪杯', month: 4, week: 1, surface: 'turf', distance: 2000, ageGroup: '3yo_plus' },
+  { name: '桜花賞', month: 4, week: 2, surface: 'turf', distance: 1600, ageGroup: '3yo' },
+  { name: '皐月賞', month: 4, week: 3, surface: 'turf', distance: 2000, ageGroup: '3yo' },
+  { name: '天皇賞（春）', month: 5, week: 1, surface: 'turf', distance: 3200, ageGroup: '3yo_plus' },
+  { name: 'NHKマイルC', month: 5, week: 2, surface: 'turf', distance: 1600, ageGroup: '3yo' },
+  { name: 'ヴィクトリアマイル', month: 5, week: 3, surface: 'turf', distance: 1600, ageGroup: '3yo_plus' },
+  { name: 'オークス', month: 5, week: 3, surface: 'turf', distance: 2400, ageGroup: '3yo' },
+  { name: '日本ダービー', month: 5, week: 4, surface: 'turf', distance: 2400, ageGroup: '3yo' },
+  { name: '安田記念', month: 6, week: 1, surface: 'turf', distance: 1600, ageGroup: '3yo_plus' },
+  { name: '宝塚記念', month: 6, week: 4, surface: 'turf', distance: 2200, ageGroup: '3yo_plus' },
+  { name: 'スプリンターズS', month: 9, week: 4, surface: 'turf', distance: 1200, ageGroup: '3yo_plus' },
+  { name: '秋華賞', month: 10, week: 3, surface: 'turf', distance: 2000, ageGroup: '3yo' },
+  { name: '菊花賞', month: 10, week: 4, surface: 'turf', distance: 3000, ageGroup: '3yo' },
+  { name: '天皇賞（秋）', month: 10, week: 4, surface: 'turf', distance: 2000, ageGroup: '3yo_plus' },
+  { name: 'エリザベス女王杯', month: 11, week: 2, surface: 'turf', distance: 2200, ageGroup: '3yo_plus' },
+  { name: 'マイルCS', month: 11, week: 3, surface: 'turf', distance: 1600, ageGroup: '3yo_plus' },
+  { name: 'ジャパンC', month: 11, week: 4, surface: 'turf', distance: 2400, ageGroup: '3yo_plus' },
+  { name: 'チャンピオンズC', month: 12, week: 1, surface: 'dirt', distance: 1800, ageGroup: '3yo_plus' },
+  { name: '阪神JF', month: 12, week: 2, surface: 'turf', distance: 1600, ageGroup: '2yo' },
+  { name: '朝日杯FS', month: 12, week: 3, surface: 'turf', distance: 1600, ageGroup: '2yo' },
+  { name: '有馬記念', month: 12, week: 4, surface: 'turf', distance: 2500, ageGroup: '3yo_plus' },
+  { name: 'ホープフルS', month: 12, week: 4, surface: 'turf', distance: 2000, ageGroup: '2yo' },
 ];
 
 /**
- * 主要JRA GIの 1〜4週前 に同馬場（芝/ダート一致）のオリジナル重賞を配置しているか正確に判定
+ * 前哨戦（トライアル）厳密4条件判定：
+ * 1. 自場レースの格が G3 または G2 のみ（G1/国際G1/OPは不可）
+ * 2. 対象GIの 3〜5週前（1〜2週前は不可）
+ * 3. 芝/ダート一致 かつ 距離差 ±400m 以内
+ * 4. 世代区分（2yo / 3yo / 3yo_plus）が一致
  */
 export function evaluateG2TrialSynergy(
-  race: Pick<CustomGradedRace, 'grade' | 'surface' | 'distance' | 'month' | 'week'>,
+  race: Pick<CustomGradedRace, 'grade' | 'surface' | 'distance' | 'month' | 'week'> & { ageGroup?: AgeGroup },
 ): TrialEvaluation {
+  if (race.grade !== 'G3' && race.grade !== 'G2') {
+    return { isTrial: false, targetGiName: null, weeksBefore: null };
+  }
+  const raceAge: AgeGroup = race.ageGroup ?? '3yo_plus';
   const raceGlobalWeek = (race.month - 1) * 4 + (race.week - 1);
 
   let bestMatch: { name: string; diff: number } | null = null;
   for (const gi of MAJOR_JRA_GIS) {
     if (gi.surface !== race.surface) continue;
+    if (gi.ageGroup !== raceAge) continue;
+    if (Math.abs(gi.distance - race.distance) > 400) continue;
     const giGlobalWeek = (gi.month - 1) * 4 + (gi.week - 1);
     const diffWeeks = (giGlobalWeek - raceGlobalWeek + 48) % 48;
-    if (diffWeeks >= 1 && diffWeeks <= 4) {
-      if (!bestMatch || Math.abs(diffWeeks - 3) < Math.abs(bestMatch.diff - 3)) {
+    if (diffWeeks >= 3 && diffWeeks <= 5) {
+      if (!bestMatch || Math.abs(diffWeeks - 4) < Math.abs(bestMatch.diff - 4)) {
         bestMatch = { name: gi.name, diff: diffWeeks };
       }
     }
