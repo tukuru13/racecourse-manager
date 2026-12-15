@@ -82,7 +82,7 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
   const ranking = computeNationalRanking(state);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const blueprintRef = useRef<HTMLCanvasElement | null>(null);
-  const camRigRef = useRef<CameraRigState>(createInitialCameraRig(768, 432));
+  const camRigRef = useRef<CameraRigState>(createInitialCameraRig(960, 540));
   const plPreview = calculateMeetingPL(state, program);
   const resodCost = getResodCostMan(state.prefectureId);
   const aerateCost = getAerationCostMan(state.prefectureId);
@@ -114,8 +114,8 @@ export const ParkManagementView: React.FC<ParkManagementViewProps> = ({
           camRigRef.current,
           followCamera,
           betHorseIds,
-          768,
-          432,
+          960,
+          540,
           highlightedFacilityId,
         );
       }

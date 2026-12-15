@@ -393,12 +393,11 @@ body {
   border: 1px solid #f6d365;
 }
 
-/* === DIORAMA VIEWPORT === */
+/* === DIORAMA VIEWPORT（厳密 16:9・トリミング＆引き伸ばし一切なし） === */
 .diorama-wrap {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  max-height: 450px;
   background: #07140d;
   border-top: 1px solid #1f3d2d;
   border-bottom: 1px solid #1f3d2d;
@@ -410,9 +409,8 @@ body {
 
 .diorama-wrap canvas {
   width: 100%;
-  height: 100%;
-  max-width: 800px;
-  object-fit: contain;
+  height: auto;
+  aspect-ratio: 16 / 9;
   display: block;
   image-rendering: auto;
 }
@@ -588,8 +586,9 @@ body {
     padding: 10px;
   }
   .diorama-wrap {
-    aspect-ratio: 16 / 10;
-    min-height: 210px;
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    height: auto;
   }
   .bottom-quick-bar {
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
@@ -626,9 +625,9 @@ body {
     font-size: 11px;
   }
   .diorama-wrap {
-    aspect-ratio: auto;
-    height: 56vh;
-    min-height: 190px;
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    height: auto;
     max-height: 295px;
   }
   .bottom-quick-bar {
@@ -1278,6 +1277,9 @@ body {
   }
   .park-landscape-board .diorama-wrap canvas {
     max-height: calc(100dvh - 96px);
+    width: auto;
+    max-width: 100%;
+    aspect-ratio: 16 / 9;
     object-fit: contain;
   }
   .park-landscape-board .park-info-strip {

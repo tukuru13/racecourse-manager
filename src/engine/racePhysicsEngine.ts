@@ -331,59 +331,59 @@ export function stepLiveRaceTick(session: LiveRaceSession): LiveRaceSession {
     let styleMult = 1.0;
     r.spurting = false;
 
-    if (p < 45) {
-      // 序盤〜向正面：脚質ごとの隊列形成
+    if (p < 50) {
+      // 序盤〜向正面：脚質・枠番・個体差で明確な縦隊列＆横レーン展開（団子解消）
+      const paceSpread = session.pace === 'ハイ' ? 0.03 : session.pace === 'スロー' ? -0.01 : 0.008;
+      const wakuJitter = ((e.waku - 4.5) / 3.5) * 0.028;
       if (e.style === '逃げ') {
-        styleMult = 1.065;
-        r.targetLaneFrac = isWornInner ? 0.22 : 0.06; // 内ラチ沿い確保
+        styleMult = 1.18 + paceSpread + wakuJitter * 0.4;
+        r.targetLaneFrac = isWornInner ? 0.24 : 0.08 + (e.waku % 3) * 0.08;
         if (session.pace === 'ハイ') r.staminaLeft -= 0.16 * distDrainScale;
       } else if (e.style === '先行') {
-        styleMult = 1.025;
-        r.targetLaneFrac = 0.22 + (e.waku - 1) * 0.035;
+        styleMult = 1.06 + paceSpread * 0.4 + wakuJitter;
+        r.targetLaneFrac = 0.16 + ((e.waku - 1) / 7) * 0.56;
         if (session.pace === 'ハイ') r.staminaLeft -= 0.10 * distDrainScale;
       } else if (e.style === '差し') {
-        styleMult = 0.975;
-        r.targetLaneFrac = 0.36 + (e.waku - 1) * 0.04;
+        styleMult = 0.92 - paceSpread * 0.25 + wakuJitter;
+        r.targetLaneFrac = 0.28 + ((e.waku - 1) / 7) * 0.62;
       } else {
-        styleMult = 0.945;
-        r.targetLaneFrac = 0.44 + (e.waku - 1) * 0.04;
+        styleMult = 0.83 - paceSpread * 0.35 + wakuJitter;
+        r.targetLaneFrac = 0.38 + ((e.waku - 1) / 7) * 0.56;
       }
     } else if (p < straightEntryProg) {
-      // 3〜4コーナー：コーナー減速＆差し・追込勢が外目を回って進出開始
-      const outerCornerLoss = r.laneFrac * 0.025; // 外を回る負荷
+      // 3〜4コーナー：逃げ・先行がペースを落とし、差し・追込勢が外目から一気に進出開始
+      const outerCornerLoss = r.laneFrac * 0.018;
       if (e.style === '逃げ') {
-        styleMult = 1.005 - outerCornerLoss;
-        r.targetLaneFrac = isWornInner ? 0.24 : 0.07;
+        styleMult = 0.96 - outerCornerLoss;
+        r.targetLaneFrac = isWornInner ? 0.24 : 0.08 + (e.waku % 2) * 0.06;
       } else if (e.style === '先行') {
-        styleMult = 1.015 - outerCornerLoss;
-        r.targetLaneFrac = isWornInner ? 0.36 : 0.24;
+        styleMult = 1.005 - outerCornerLoss;
+        r.targetLaneFrac = 0.20 + ((e.waku - 1) / 7) * 0.48;
       } else if (e.style === '差し') {
-        styleMult = 1.04 - outerCornerLoss * 0.6;
-        r.targetLaneFrac = Math.min(0.84, 0.58 + (e.id % 3) * 0.08);
+        styleMult = 1.095 - outerCornerLoss * 0.5;
+        r.targetLaneFrac = Math.min(0.92, 0.52 + ((e.waku - 1) / 7) * 0.40);
       } else {
-        styleMult = 1.05 - outerCornerLoss * 0.5;
-        r.targetLaneFrac = Math.min(0.92, 0.72 + (e.id % 3) * 0.07);
+        styleMult = 1.15 - outerCornerLoss * 0.4;
+        r.targetLaneFrac = Math.min(0.96, 0.68 + ((e.waku - 1) / 7) * 0.28);
       }
     } else {
-      // 最終直線：逃げ切り vs 差し・追込のリアルな攻防！
+      // 最終直線：逃げ切り vs 外から差し・追込が迫るリアルな攻防！
       const innerBadPenalty = r.laneFrac < 0.28 && isWornInner ? -0.045 : 0;
       const innerGoodBonus = r.laneFrac < 0.22 && !isWornInner && session.turf.wear < 35 ? 0.028 : 0;
 
       if (e.style === '逃げ' || e.style === '先行') {
-        // スローペース・短直線310m・良好内ラチ・本日のトラックバイアス連動
-        const slowHold = session.pace === 'スロー' ? 0.055 : session.pace === 'ハイ' ? -0.048 : 0.005;
+        const slowHold = session.pace === 'スロー' ? 0.055 : session.pace === 'ハイ' ? -0.052 : 0.004;
         const shortBonus = isShortStraight ? 0.045 : isLongStraight ? -0.032 : 0.005;
-        styleMult = (e.style === '逃げ' ? 0.995 : 1.012) + slowHold + shortBonus + innerGoodBonus + innerBadPenalty + todayBias.frontMod + r.spurtPower;
-        r.targetLaneFrac = e.style === '逃げ' ? (isWornInner ? 0.25 : 0.08) : (isWornInner ? 0.40 : 0.24);
+        styleMult = (e.style === '逃げ' ? 0.975 : 1.005) + slowHold + shortBonus + innerGoodBonus + innerBadPenalty + todayBias.frontMod + r.spurtPower;
+        r.targetLaneFrac = e.style === '逃げ' ? (isWornInner ? 0.22 : 0.08) : (0.18 + ((e.waku - 1) / 7) * 0.44);
         r.spurting = p >= last200Prog && r.staminaLeft > 24;
       } else {
-        // ハイペース・長直線525m・外差し馬場・本日のトラックバイアス連動
-        const highKick = session.pace === 'ハイ' ? 0.062 : session.pace === 'スロー' ? -0.038 : 0.014;
-        const longBonus = isLongStraight ? 0.055 : isShortStraight ? -0.038 : 0.012;
-        const outerTrackBonus = isWornInner ? 0.038 : 0;
-        const speedKick = (e.speed - 84) * 0.003;
-        styleMult = (e.style === '追込' ? 1.068 : 1.052) + highKick + longBonus + outerTrackBonus + speedKick + todayBias.closerMod + r.spurtPower;
-        r.targetLaneFrac = e.style === '追込' ? Math.min(0.94, 0.78 + (e.waku % 3) * 0.05) : Math.min(0.86, 0.56 + (e.waku % 3) * 0.07);
+        const highKick = session.pace === 'ハイ' ? 0.072 : session.pace === 'スロー' ? -0.025 : 0.022;
+        const longBonus = isLongStraight ? 0.06 : isShortStraight ? -0.032 : 0.015;
+        const outerTrackBonus = isWornInner ? 0.04 : 0;
+        const speedKick = (e.speed - 84) * 0.0034;
+        styleMult = (e.style === '追込' ? 1.14 : 1.10) + highKick + longBonus + outerTrackBonus + speedKick + todayBias.closerMod + r.spurtPower;
+        r.targetLaneFrac = e.style === '追込' ? Math.min(0.96, 0.72 + ((e.waku - 1) / 7) * 0.24) : Math.min(0.92, 0.48 + ((e.waku - 1) / 7) * 0.42);
         r.spurting = p >= last200Prog;
       }
 
@@ -403,16 +403,16 @@ export function stepLiveRaceTick(session: LiveRaceSession): LiveRaceSession {
     }
 
     // 進路レーンのスムーズ移動（4角〜直線で差し馬が外へ持ち出す）
-    r.laneFrac += (r.targetLaneFrac - r.laneFrac) * 0.085;
+    r.laneFrac = Math.min(0.96, Math.max(0.04, r.laneFrac + (r.targetLaneFrac - r.laneFrac) * 0.10));
 
-    // 自然な縦隊列（道中は脚質差で前後に適度にばらけさせて団子を解消、極端な大差のみ緩和）
+    // 自然な縦隊列（道中は脚質差でしっかり前後に展開し、極端な大差のみ緩やかに補正）
     const gapFromLead = leadProg - p;
     let packCohesion = 1.0;
     if (p < straightEntryProg) {
-      if (gapFromLead > 9.2) packCohesion = 1.05;
-      else if (gapFromLead < 0.15 && leadProg - tailProg > 11.5) packCohesion = 0.975;
-    } else if (gapFromLead > 10.5) {
-      packCohesion = 1.035;
+      if (gapFromLead > 16.5) packCohesion = 1.045;
+      else if (gapFromLead < 0.15 && leadProg - tailProg > 20.0) packCohesion = 0.98;
+    } else if (gapFromLead > 18.0) {
+      packCohesion = 1.03;
     }
 
     const rawSpeed =

@@ -1,7 +1,13 @@
 import type { ActiveMeetingProgram } from '../engine/economyEngine';
 import type { LiveRaceSession, LiveRunner } from '../engine/racePhysicsEngine';
 import type { GameState } from '../types/game';
-import { getDirtLoopGeometry, getSingleLoopGeometry, renderRacecourseDiorama } from './dioramaRenderer';
+import {
+  getCoursePoint,
+  getDioramaStage,
+  getGoalLoopProgress,
+  raceProgressToLoopProgress,
+  renderRacecourseDiorama,
+} from './dioramaRenderer';
 
 export const WAKU_COLORS: Record<number, string> = {
   1: '#ffffff',
@@ -20,13 +26,13 @@ export interface CameraRigState {
   focusY: number;
 }
 
-export function createInitialCameraRig(w: number, h: number): CameraRigState {
-  return { zoom: 1.0, focusX: w * 0.5, focusY: h * 0.56 };
+export function createInitialCameraRig(w = 960, h = 540): CameraRigState {
+  return { zoom: 1.0, focusX: w * 0.5, focusY: h * 0.5 };
 }
 
 /**
- * progress (0..100) と laneFrac (0=内ラチ, 1=外ラチ) をジオラマ上の正確な (x, y, facingLeft) に変換
- * - straightEntryProg で必ず第4コーナー出口に到達し、100 で必ずゴール板 (goalX) に到達（左右両回り完全同期）
+ * 単一共通関数 getCoursePoint(surface, progress, laneNorm, W, H) のみを使って
+ * 各馬の蹄（足元）接地座標 (x, y, facingLeft) を取得する（追加倍率・オフセット一切なし）
  */
 export function getRunnerDioramaPosition(
   runner: LiveRunner,
@@ -35,96 +41,26 @@ export function getRunnerDioramaPosition(
   w: number,
   h: number,
 ): { x: number; y: number; facingLeft: boolean } {
-  const g = getSingleLoopGeometry(w, h, state);
-  const dg = getDirtLoopGeometry(w, h, state);
-  const isDirt = session.program.surface === 'dirt';
+  const surface: 'turf' | 'dirt' = session.program.surface === 'dirt' ? 'dirt' : 'turf';
+  const loopProg = raceProgressToLoopProgress(runner.progress, session.program.distance, surface, state, w, h);
 
-  const xL = isDirt ? dg.xLeft : g.xLeft;
-  const xR = isDirt ? dg.xRight : g.xRight;
-  const cy = isDirt ? dg.cy : g.cy;
-  const activeGoalX = isDirt ? dg.goalX : g.goalX;
-
-  let rx: number;
-  let ry: number;
-  if (isDirt) {
-    // 実測ダート軌道（縦レーン広がり幅 ±1.3% 以内、白ラチ・内馬場に絶対被らない）
-    const t = Math.min(1, Math.max(0, runner.laneFrac));
-    rx = dg.rxIn + dg.dirtWx * t;
-    ry = dg.ryIn + dg.dirtWy * t;
+  let laneNorm: number;
+  const clampedFrac = Math.min(1, Math.max(0, runner.laneFrac));
+  if (surface === 'dirt') {
+    // ダート：白ラチ内に余裕を持って収まる -0.88 〜 +0.88（±0.0088*H）
+    laneNorm = (clampedFrac * 2 - 1) * 0.88;
   } else {
-    // 実測芝軌道（縦レーン広がり幅 ±2.8% 以内、仮柵 A/B/C 外側を走行）
-    const minFrac = Math.min(0.4, g.railShiftFrac);
-    const effFrac = minFrac + Math.min(1, Math.max(0, runner.laneFrac)) * (1 - minFrac);
-    rx = g.rxIn + g.turfWx * effFrac;
-    ry = g.ryIn + g.turfWy * effFrac;
+    // 芝：A/B/C仮柵の外側（minFrac..1.0）を -0.92 〜 +0.92 で走行
+    const railIdx = state.turf.railCourse === 'A' ? 0 : state.turf.railCourse === 'B' ? 1 : 2;
+    const minFrac = Math.min(0.35, railIdx * 0.14);
+    const effFrac = minFrac + clampedFrac * (1 - minFrac);
+    laneNorm = (effFrac * 2 - 1) * 0.92;
   }
 
-  const straightLen = xR - xL;
-  const curveLen = Math.PI * ((rx + ry) * 0.5);
-  const perim = 2 * straightLen + 2 * curveLen;
-
-  const straightEntryProg =
-    state.course.straightLength === 525 ? 68 : state.course.straightLength === 310 ? 77 : 73;
-
-  const goalOffset = Math.max(8, Math.min(straightLen - 8, activeGoalX - xL));
-  const dir = state.course.direction;
-
-  // 総走行周回比率（短距離1000mなら約0.65周〜長距離3600mなら約1.9周）
-  const lapMeters = state.course.straightLength === 525 ? 2000 : state.course.straightLength === 310 ? 1600 : 1800;
-  const finalStraightArc = dir === 'right' ? goalOffset : straightLen - goalOffset;
-  const totalRaceArc = Math.max(perim * 0.58, (session.program.distance / lapMeters) * perim);
-  const preStraightArc = Math.max(perim * 0.42, totalRaceArc - finalStraightArc);
-
-  // 時計回り基準の弧長 s (0 = 上辺左端 xL, straightLen = 上辺右端 xR)
-  let s: number;
-  const p = Math.min(100, Math.max(0, runner.progress));
-
-  if (dir === 'right') {
-    // 右回り(時計回り): 4角出口 s=0 -> ゴール s=goalOffset (左→右へ疾走)
-    if (p >= straightEntryProg) {
-      const t = (p - straightEntryProg) / (100 - straightEntryProg);
-      s = t * goalOffset;
-    } else {
-      const remainTo4C = (1 - p / straightEntryProg) * preStraightArc;
-      s = ((-remainTo4C % perim) + perim) % perim;
-    }
-  } else {
-    // 左回り(反時計回り): 4角出口 s=straightLen(xR) -> ゴール s=goalOffset (右→左へ疾走)
-    if (p >= straightEntryProg) {
-      const t = (p - straightEntryProg) / (100 - straightEntryProg);
-      s = straightLen - t * (straightLen - goalOffset);
-    } else {
-      const remainTo4C = (1 - p / straightEntryProg) * preStraightArc;
-      s = ((straightLen + remainTo4C) % perim + perim) % perim;
-    }
-  }
-
-  let x = 0;
-  let y = 0;
-  let cwVx = 1; // 時計回り時のx速度符号
-
-  if (s < straightLen) {
-    x = xL + s;
-    y = cy - ry;
-    cwVx = 1;
-  } else if (s < straightLen + curveLen) {
-    const angle = -Math.PI / 2 + ((s - straightLen) / curveLen) * Math.PI;
-    x = xR + Math.cos(angle) * rx;
-    y = cy + Math.sin(angle) * ry;
-    cwVx = -Math.sin(angle);
-  } else if (s < 2 * straightLen + curveLen) {
-    x = xR - (s - (straightLen + curveLen));
-    y = cy + ry;
-    cwVx = -1;
-  } else {
-    const angle = Math.PI / 2 + ((s - (2 * straightLen + curveLen)) / curveLen) * Math.PI;
-    x = xL + Math.cos(angle) * rx;
-    y = cy + Math.sin(angle) * ry;
-    cwVx = -Math.sin(angle);
-  }
-
-  const actualVx = dir === 'right' ? cwVx : -cwVx;
-  return { x, y, facingLeft: actualVx < 0 };
+  const stage = getDioramaStage(state);
+  const pt = getCoursePoint(surface, loopProg, laneNorm, w, h, stage);
+  const actualVx = state.course.direction === 'right' ? pt.cwVx : -pt.cwVx;
+  return { x: pt.x, y: pt.y, facingLeft: actualVx < 0 };
 }
 
 /**
@@ -148,7 +84,7 @@ function drawPixelRunnerSprite(
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
 
-  const p = isDirt ? 1.32 : 1.44; // 従来1.75から約18〜24%コンパクト化
+  const p = isDirt ? 1.38 : 1.50; // 960x540上で約15%コンパクト化（白ラチ内収容・視認性優先）
   const bob = gallopFrame === 0 ? 0 : -0.8;
 
   // 足元の接地影（y=0中心）
@@ -220,20 +156,20 @@ function drawPixelRunnerSprite(
   ctx.fillRect(0.2 * p, oy + (-6.7 + bob) * p, 2.5 * p, 1.5 * p);
   ctx.restore();
 
-  // 頭上のコンパクト馬番ゼッケン（約20%小型化：9×8.5px）
-  const bw = 9.5;
-  const bh = 8.5;
+  // 頭上のコンパクト馬番ゼッケン（960x540上で約15%小型化：10×9px）
+  const bw = 10;
+  const bh = 9;
   const bx = Math.round(x - bw / 2);
-  const by = Math.round(y - (isDirt ? 21 : 23));
+  const by = Math.round(y - (isDirt ? 21.5 : 23.5));
   ctx.fillStyle = wakuCol;
   ctx.fillRect(bx, by, bw, bh);
   ctx.strokeStyle = '#07110b';
   ctx.lineWidth = 0.9;
   ctx.strokeRect(bx, by, bw, bh);
   ctx.fillStyle = runner.entry.waku === 1 || runner.entry.waku === 5 ? '#111111' : '#ffffff';
-  ctx.font = 'bold 7px "JetBrains Mono", monospace';
+  ctx.font = 'bold 7.5px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(String(runner.entry.waku), Math.round(x), by + 6.8);
+  ctx.fillText(String(runner.entry.waku), Math.round(x), by + 7.2);
 }
 
 function drawCornerMiniRadar(
@@ -290,8 +226,8 @@ export function renderLiveRaceBroadcast(
   camRig: CameraRigState,
   followCameraEnabled: boolean,
   betHorseIds: Set<number>,
-  logicalW = 768,
-  logicalH = 432,
+  logicalW = 960,
+  logicalH = 540,
   highlightedFacilityId?: string | null,
 ): void {
   const ctx = canvas.getContext('2d');
@@ -315,21 +251,20 @@ export function renderLiveRaceBroadcast(
   if (!session) {
     camRig.zoom = 1.0;
     camRig.focusX = w * 0.5;
-    camRig.focusY = h * 0.55;
+    camRig.focusY = h * 0.5;
     renderRacecourseDiorama(canvas, state, program, attendanceEst, w, h, highlightedFacilityId);
     return;
   }
 
-  const g = getSingleLoopGeometry(w, h, state);
-  const dg = getDirtLoopGeometry(w, h, state);
-  const isDirtRace = session.program.surface === 'dirt';
-  const activeGoalX = isDirtRace ? dg.goalX : g.goalX;
-  const activeCy = isDirtRace ? dg.cy : g.cy;
-  const activeRyOut = isDirtRace ? dg.ryOut : g.ryOut;
-  const activeRyIn = isDirtRace ? dg.ryIn : g.ryIn;
-  const activeTrackWy = isDirtRace ? dg.dirtWy : g.turfWy;
+  const stage = getDioramaStage(state);
+  const activeSurface: 'turf' | 'dirt' = session.program.surface === 'dirt' ? 'dirt' : 'turf';
+  const isDirtRace = activeSurface === 'dirt';
+  const goalLoopProg = getGoalLoopProgress(activeSurface, state, w, h);
+  const goalOuter = getCoursePoint(activeSurface, goalLoopProg, 1.0, w, h, stage);
+  const goalInner = getCoursePoint(activeSurface, goalLoopProg, -1.0, w, h, stage);
+  const goalCenter = getCoursePoint(activeSurface, goalLoopProg, 0.0, w, h, stage);
 
-  // 各馬の座標計算（背景画像・ゴール板と完全同一の単一座標系）
+  // 各馬の座標計算（背景画像・ゴール板と完全同一の単一関数 getCoursePoint のみ使用）
   const positioned = session.runners.map((r) => ({
     runner: r,
     pos: getRunnerDioramaPosition(r, session, state, w, h),
@@ -346,40 +281,33 @@ export function renderLiveRaceBroadcast(
     state.course.straightLength === 525 ? 68 : state.course.straightLength === 310 ? 77 : 73;
   const last200Prog = Math.max(80, Math.min(91, 100 - (200 / session.program.distance) * 100));
 
-  // カメラターゲット決定（芝・ダートそれぞれのゴール板＆直線座標に完全同期）
+  // カメラ制御：通常時・道中は必ず 1.0 倍（スタンド屋根・奥の風景まで16:9全体を表示）
+  // 残り200m突入時のみ、現在の surface のゴール板へ滑らかにズーム（背景と馬を同一変換内で一括描画）
   let targetZoom = 1.0;
   let targetX = w * 0.5;
-  let targetY = h * 0.55;
+  let targetY = h * 0.5;
 
-  if (followCameraEnabled) {
-    const lp = leader.runner.progress;
-    if (lp < 52) {
-      targetZoom = 1.18;
-      targetX = leader.pos.x;
-      targetY = leader.pos.y;
-    } else if (lp < straightEntryProg) {
-      targetZoom = 1.48;
-      targetX = leader.pos.x;
-      targetY = leader.pos.y - 4;
-    } else {
-      // 最終直線〜残り200mフォーカス：現在のsurfaceのゴール板＆直線中央へ正確にズーム
-      targetZoom = lp >= last200Prog ? 2.04 : 1.78;
-      const goalDirSign = state.course.direction === 'right' ? 1 : -1;
-      const lookAheadPx = 28 * goalDirSign;
-      const rawFocusX = leader.pos.x + lookAheadPx;
-      targetX =
-        state.course.direction === 'right'
-          ? Math.min(activeGoalX + 18, rawFocusX)
-          : Math.max(activeGoalX - 18, rawFocusX);
-      targetY = (activeCy - activeRyOut + (activeCy - activeRyIn)) * 0.5 - 6;
-    }
+  if (followCameraEnabled && leader.runner.progress >= last200Prog) {
+    targetZoom = 1.72;
+    const goalDirSign = state.course.direction === 'right' ? 1 : -1;
+    const rawFocusX = leader.pos.x + 28 * goalDirSign;
+    targetX =
+      state.course.direction === 'right'
+        ? Math.min(goalCenter.x + 20, rawFocusX)
+        : Math.max(goalCenter.x - 20, rawFocusX);
+    targetY = goalCenter.y - 8;
   }
 
   // 滑らかな指数補間（画面酔いする振動ゼロ）
-  const lerp = 0.11;
+  const lerp = targetZoom === 1.0 ? 0.22 : 0.14;
   camRig.zoom += (targetZoom - camRig.zoom) * lerp;
   camRig.focusX += (targetX - camRig.focusX) * lerp;
   camRig.focusY += (targetY - camRig.focusY) * lerp;
+  if (Math.abs(camRig.zoom - 1.0) < 0.002 && targetZoom === 1.0) {
+    camRig.zoom = 1.0;
+    camRig.focusX = w * 0.5;
+    camRig.focusY = h * 0.5;
+  }
 
   // ジオラマ外枠が見切れない安全なビューポートクランプ
   const halfViewW = w / (2 * camRig.zoom);
@@ -394,14 +322,26 @@ export function renderLiveRaceBroadcast(
   ctx.scale(camRig.zoom, camRig.zoom);
   ctx.translate(-clampedX, -clampedY);
 
-  // ベース滑らかジオラマ＆馬場・仮柵・ゴール板・ハロン棒を描画（skipClear=true で変換内クリア回避）
+  // ベース16:9ジオラマ＆馬場・仮柵・ゴール板・ハロン棒を描画（skipClear=true で変換内クリア回避）
   renderRacecourseDiorama(canvas, state, program, attendanceEst, w, h, highlightedFacilityId, true);
 
-  // ゴール直前（最終直線以降）は先頭〜上位馬を最前面（手前レイヤー）に描画して先着馬が一目で分かるようにする
+  // 描画順：道中はY座標順、最終直線以降はY座標＋上位馬優先（先頭争いが最前面にクッキリ見える）
   const leadProgNow = leader.runner.progress;
   const inFinalStraight = leadProgNow >= straightEntryProg;
+  const rankMap = new Map<number, number>();
+  sortedByRank.forEach((item, idx) => rankMap.set(item.runner.entry.id, idx));
+
   const drawOrder = inFinalStraight
-    ? [...positioned].sort((a, b) => a.runner.progress - b.runner.progress || a.pos.y - b.pos.y)
+    ? [...positioned].sort((a, b) => {
+        const ra = rankMap.get(a.runner.entry.id) ?? 99;
+        const rb = rankMap.get(b.runner.entry.id) ?? 99;
+        // 上位3頭は必ず他馬より手前に描画し、上位同士は1位を最前面へ
+        const aTop = ra < 3 ? 1 : 0;
+        const bTop = rb < 3 ? 1 : 0;
+        if (aTop !== bTop) return aTop - bTop;
+        if (aTop === 1) return rb - ra;
+        return a.pos.y - b.pos.y;
+      })
     : [...positioned].sort((a, b) => a.pos.y - b.pos.y);
 
   for (const item of drawOrder) {
@@ -421,18 +361,15 @@ export function renderLiveRaceBroadcast(
   const inFinal200 = leadProgNow >= last200Prog;
   if (inFinal200) {
     const goalGlow = Math.min(1, (leadProgNow - last200Prog) / Math.max(1, 100 - last200Prog));
+    const beamTop = Math.min(goalOuter.y, goalInner.y) - 16;
+    const beamH = Math.abs(goalInner.y - goalOuter.y) + 26;
     ctx.save();
-    const beamGrad = ctx.createLinearGradient(
-      activeGoalX - 8,
-      activeCy - activeRyOut - 18,
-      activeGoalX + 8,
-      activeCy - activeRyIn + 10,
-    );
+    const beamGrad = ctx.createLinearGradient(goalOuter.x - 8, beamTop, goalOuter.x + 8, beamTop + beamH);
     beamGrad.addColorStop(0, `rgba(250, 204, 21, ${(0.12 + goalGlow * 0.25).toFixed(2)})`);
     beamGrad.addColorStop(0.5, `rgba(254, 240, 138, ${(0.28 + goalGlow * 0.35).toFixed(2)})`);
     beamGrad.addColorStop(1, `rgba(250, 204, 21, ${(0.08 + goalGlow * 0.18).toFixed(2)})`);
     ctx.fillStyle = beamGrad;
-    ctx.fillRect(activeGoalX - 5, activeCy - activeRyOut - 16, 10, activeTrackWy + 26);
+    ctx.fillRect(goalOuter.x - 5, beamTop, 10, beamH);
     ctx.restore();
   }
 
