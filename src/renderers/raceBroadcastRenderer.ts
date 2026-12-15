@@ -127,6 +127,10 @@ export function getRunnerDioramaPosition(
   return { x, y, facingLeft: actualVx < 0 };
 }
 
+/**
+ * 馬の描画基準点を「蹄（足元）の接地位置 (x, y)」に完全統一し、
+ * 馬体＆ゼッケンを約18%コンパクト化して白ラチ内収容・視認性を向上
+ */
 function drawPixelRunnerSprite(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -135,46 +139,49 @@ function drawPixelRunnerSprite(
   runner: LiveRunner,
   tick: number,
   isBetTarget: boolean,
+  isDirt: boolean,
 ) {
   const wakuCol = WAKU_COLORS[runner.entry.waku] ?? '#ffffff';
   const gallopFrame = Math.floor((tick + runner.entry.id * 3) / 4) % 2;
 
+  // 足元アンカー (0, 0) = 蹄の接地位置
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
 
-  // 足元の接地影
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-  ctx.fillRect(-9, 4, 18, 3.5);
+  const p = isDirt ? 1.32 : 1.44; // 従来1.75から約18〜24%コンパクト化
+  const bob = gallopFrame === 0 ? 0 : -0.8;
 
-  // 馬券購入馬のゴールドマーカーリング
+  // 足元の接地影（y=0中心）
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+  ctx.fillRect(-7.5, -1.5, 15, 3);
+
+  // 馬券購入馬のゴールドマーカーリング（足元中心）
   if (isBetTarget) {
     ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.ellipse(0, 5, 13, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 10.5, 3.8, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
   // 残り200mスパート時のスピード風切り線＆芝/ダート蹴り上げパーティクル
   if (runner.spurting) {
     const trailDir = facingLeft ? 1 : -1;
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.92)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.88)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(trailDir * 13, -4);
-    ctx.lineTo(trailDir * 25, -4);
-    ctx.moveTo(trailDir * 11, 1);
-    ctx.lineTo(trailDir * 22, 1);
-    ctx.moveTo(trailDir * 10, -8);
-    ctx.lineTo(trailDir * 19, -8);
+    ctx.moveTo(trailDir * 10, -7);
+    ctx.lineTo(trailDir * 20, -7);
+    ctx.moveTo(trailDir * 9, -3);
+    ctx.lineTo(trailDir * 18, -3);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(217, 249, 157, 0.8)';
+    ctx.fillStyle = isDirt ? 'rgba(214, 197, 167, 0.85)' : 'rgba(217, 249, 157, 0.8)';
     for (let k = 0; k < 3; k++) {
       const phase = ((tick * 3 + k * 7 + runner.entry.id) % 10) / 10;
-      const kx = trailDir * (9 + phase * 14);
-      const ky = 4 - Math.sin(phase * Math.PI) * 5;
-      ctx.fillRect(kx, ky, 2.2, 2.2);
+      const kx = trailDir * (7 + phase * 11);
+      const ky = -Math.sin(phase * Math.PI) * 4;
+      ctx.fillRect(kx, ky, 1.8, 1.8);
     }
   }
 
@@ -182,49 +189,51 @@ function drawPixelRunnerSprite(
     ctx.scale(-1, 1);
   }
 
-  const p = 1.75;
-  const bob = gallopFrame === 0 ? 0 : -1;
+  // 蹄の底辺が y=0 に接地するよう全パーツを -4.3*p 上方オフセット
+  const oy = -4.3 * p;
 
   // 尻尾
   ctx.fillStyle = '#1c1510';
-  ctx.fillRect(-8 * p, (-2 + bob) * p, 2 * p, 2 * p);
+  ctx.fillRect(-8 * p, oy + (-2 + bob) * p, 2 * p, 2 * p);
 
-  // 馬体・脚アニメーション
+  // 馬体・脚アニメーション（蹄底面 = oy + 4.3*p = 0）
   ctx.fillStyle = runner.entry.coatColor;
   if (gallopFrame === 0) {
-    ctx.fillRect(-6.5 * p, (1.5 + bob) * p, 1.8 * p, 2.8 * p);
-    ctx.fillRect(4 * p, (1.5 + bob) * p, 1.8 * p, 2.8 * p);
+    ctx.fillRect(-6.2 * p, oy + (1.5 + bob) * p, 1.7 * p, 2.8 * p);
+    ctx.fillRect(3.8 * p, oy + (1.5 + bob) * p, 1.7 * p, 2.8 * p);
   } else {
-    ctx.fillRect(-4.5 * p, (1.5 + bob) * p, 1.8 * p, 2.8 * p);
-    ctx.fillRect(2 * p, (1.5 + bob) * p, 1.8 * p, 2.8 * p);
+    ctx.fillRect(-4.3 * p, oy + (1.5 + bob) * p, 1.7 * p, 2.8 * p);
+    ctx.fillRect(2.0 * p, oy + (1.5 + bob) * p, 1.7 * p, 2.8 * p);
   }
-  ctx.fillRect(-6.5 * p, (-2 + bob) * p, 12 * p, 3.8 * p);
-  ctx.fillRect(3.8 * p, (-5 + bob) * p, 2.8 * p, 4 * p);
-  ctx.fillRect(5.5 * p, (-5 + bob) * p, 2.6 * p, 2 * p);
+  ctx.fillRect(-6.2 * p, oy + (-2 + bob) * p, 11.6 * p, 3.6 * p);
+  ctx.fillRect(3.6 * p, oy + (-4.8 + bob) * p, 2.6 * p, 3.8 * p);
+  ctx.fillRect(5.2 * p, oy + (-4.8 + bob) * p, 2.4 * p, 1.8 * p);
 
   // ゼッケン＆騎手勝負服
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(-2 * p, (-2 + bob) * p, 3.8 * p, 2 * p);
+  ctx.fillRect(-2 * p, oy + (-2 + bob) * p, 3.6 * p, 1.9 * p);
   ctx.fillStyle = wakuCol;
-  ctx.fillRect(-1.8 * p, (-4.8 + bob) * p, 3.5 * p, 2.8 * p);
+  ctx.fillRect(-1.8 * p, oy + (-4.6 + bob) * p, 3.3 * p, 2.6 * p);
   ctx.fillStyle = '#f5cfa0';
-  ctx.fillRect(0.8 * p, (-6 + bob) * p, 1.8 * p, 1.8 * p);
+  ctx.fillRect(0.7 * p, oy + (-5.8 + bob) * p, 1.7 * p, 1.7 * p);
   ctx.fillStyle = wakuCol;
-  ctx.fillRect(0.2 * p, (-7 + bob) * p, 2.6 * p, 1.6 * p);
+  ctx.fillRect(0.2 * p, oy + (-6.7 + bob) * p, 2.5 * p, 1.5 * p);
   ctx.restore();
 
-  // 頭上の枠番バッジ（カメラズーム下でも視認しやすいコンパクト設計）
-  const bx = Math.round(x - 5.5);
-  const by = Math.round(y - 21);
+  // 頭上のコンパクト馬番ゼッケン（約20%小型化：9×8.5px）
+  const bw = 9.5;
+  const bh = 8.5;
+  const bx = Math.round(x - bw / 2);
+  const by = Math.round(y - (isDirt ? 21 : 23));
   ctx.fillStyle = wakuCol;
-  ctx.fillRect(bx, by, 11, 10);
+  ctx.fillRect(bx, by, bw, bh);
   ctx.strokeStyle = '#07110b';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(bx, by, 11, 10);
+  ctx.lineWidth = 0.9;
+  ctx.strokeRect(bx, by, bw, bh);
   ctx.fillStyle = runner.entry.waku === 1 || runner.entry.waku === 5 ? '#111111' : '#ffffff';
-  ctx.font = 'bold 8px "JetBrains Mono", monospace';
+  ctx.font = 'bold 7px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(String(runner.entry.waku), Math.round(x), by + 8);
+  ctx.fillText(String(runner.entry.waku), Math.round(x), by + 6.8);
 }
 
 function drawCornerMiniRadar(
@@ -312,8 +321,15 @@ export function renderLiveRaceBroadcast(
   }
 
   const g = getSingleLoopGeometry(w, h, state);
+  const dg = getDirtLoopGeometry(w, h, state);
+  const isDirtRace = session.program.surface === 'dirt';
+  const activeGoalX = isDirtRace ? dg.goalX : g.goalX;
+  const activeCy = isDirtRace ? dg.cy : g.cy;
+  const activeRyOut = isDirtRace ? dg.ryOut : g.ryOut;
+  const activeRyIn = isDirtRace ? dg.ryIn : g.ryIn;
+  const activeTrackWy = isDirtRace ? dg.dirtWy : g.turfWy;
 
-  // 各馬の座標計算
+  // 各馬の座標計算（背景画像・ゴール板と完全同一の単一座標系）
   const positioned = session.runners.map((r) => ({
     runner: r,
     pos: getRunnerDioramaPosition(r, session, state, w, h),
@@ -330,7 +346,7 @@ export function renderLiveRaceBroadcast(
     state.course.straightLength === 525 ? 68 : state.course.straightLength === 310 ? 77 : 73;
   const last200Prog = Math.max(80, Math.min(91, 100 - (200 / session.program.distance) * 100));
 
-  // カメラターゲット決定（最終直線突入から滑らかに寄り、残り200mでゴール前攻防をじっくり映す）
+  // カメラターゲット決定（芝・ダートそれぞれのゴール板＆直線座標に完全同期）
   let targetZoom = 1.0;
   let targetX = w * 0.5;
   let targetY = h * 0.55;
@@ -346,16 +362,16 @@ export function renderLiveRaceBroadcast(
       targetX = leader.pos.x;
       targetY = leader.pos.y - 4;
     } else {
-      // 最終直線〜残り200mフォーカス：ゴール板方向へ先読みして差し比べをじっくり見せる
+      // 最終直線〜残り200mフォーカス：現在のsurfaceのゴール板＆直線中央へ正確にズーム
       targetZoom = lp >= last200Prog ? 2.04 : 1.78;
       const goalDirSign = state.course.direction === 'right' ? 1 : -1;
       const lookAheadPx = 28 * goalDirSign;
       const rawFocusX = leader.pos.x + lookAheadPx;
       targetX =
         state.course.direction === 'right'
-          ? Math.min(g.goalX + 18, rawFocusX)
-          : Math.max(g.goalX - 18, rawFocusX);
-      targetY = (g.cy - g.ryOut + (g.cy - g.ryIn)) * 0.5 - 6;
+          ? Math.min(activeGoalX + 18, rawFocusX)
+          : Math.max(activeGoalX - 18, rawFocusX);
+      targetY = (activeCy - activeRyOut + (activeCy - activeRyIn)) * 0.5 - 6;
     }
   }
 
@@ -373,16 +389,22 @@ export function renderLiveRaceBroadcast(
 
   ctx.save();
   ctx.clearRect(0, 0, w, h);
+  // 単一カメラ変換ブロック：背景ジオラマ・ゴール板・ハロン棒・馬・ゴール光柱をすべて同一変換内で描画
   ctx.translate(w / 2, h / 2);
   ctx.scale(camRig.zoom, camRig.zoom);
   ctx.translate(-clampedX, -clampedY);
 
-  // ベース滑らかジオラマ＆馬場・仮柵・ゴール板を描画
-  renderRacecourseDiorama(canvas, state, program, attendanceEst, w, h);
+  // ベース滑らかジオラマ＆馬場・仮柵・ゴール板・ハロン棒を描画（skipClear=true で変換内クリア回避）
+  renderRacecourseDiorama(canvas, state, program, attendanceEst, w, h, highlightedFacilityId, true);
 
-  // y座標奥→手前の順に競走馬を描画して立体的な重なりを表現
-  const depthSorted = [...positioned].sort((a, b) => a.pos.y - b.pos.y);
-  for (const item of depthSorted) {
+  // ゴール直前（最終直線以降）は先頭〜上位馬を最前面（手前レイヤー）に描画して先着馬が一目で分かるようにする
+  const leadProgNow = leader.runner.progress;
+  const inFinalStraight = leadProgNow >= straightEntryProg;
+  const drawOrder = inFinalStraight
+    ? [...positioned].sort((a, b) => a.runner.progress - b.runner.progress || a.pos.y - b.pos.y)
+    : [...positioned].sort((a, b) => a.pos.y - b.pos.y);
+
+  for (const item of drawOrder) {
     drawPixelRunnerSprite(
       ctx,
       item.pos.x,
@@ -391,21 +413,26 @@ export function renderLiveRaceBroadcast(
       item.runner,
       session.tick,
       betHorseIds.has(item.runner.entry.id),
+      isDirtRace,
     );
   }
 
-  // 残り200m突入時のゴール板ハイライト光柱
-  const leadProgNow = leader.runner.progress;
+  // 残り200m突入時のゴール板ハイライト光柱（芝/ダートそれぞれのゴール板位置に完全一致）
   const inFinal200 = leadProgNow >= last200Prog;
   if (inFinal200) {
     const goalGlow = Math.min(1, (leadProgNow - last200Prog) / Math.max(1, 100 - last200Prog));
     ctx.save();
-    const beamGrad = ctx.createLinearGradient(g.goalX - 8, g.cy - g.ryOut - 24, g.goalX + 8, g.cy - g.ryIn + 14);
+    const beamGrad = ctx.createLinearGradient(
+      activeGoalX - 8,
+      activeCy - activeRyOut - 18,
+      activeGoalX + 8,
+      activeCy - activeRyIn + 10,
+    );
     beamGrad.addColorStop(0, `rgba(250, 204, 21, ${(0.12 + goalGlow * 0.25).toFixed(2)})`);
     beamGrad.addColorStop(0.5, `rgba(254, 240, 138, ${(0.28 + goalGlow * 0.35).toFixed(2)})`);
     beamGrad.addColorStop(1, `rgba(250, 204, 21, ${(0.08 + goalGlow * 0.18).toFixed(2)})`);
     ctx.fillStyle = beamGrad;
-    ctx.fillRect(g.goalX - 5, g.cy - g.ryOut - 22, 10, g.turfWy + 36);
+    ctx.fillRect(activeGoalX - 5, activeCy - activeRyOut - 16, 10, activeTrackWy + 26);
     ctx.restore();
   }
 

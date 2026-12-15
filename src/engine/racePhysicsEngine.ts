@@ -405,14 +405,14 @@ export function stepLiveRaceTick(session: LiveRaceSession): LiveRaceSession {
     // 進路レーンのスムーズ移動（4角〜直線で差し馬が外へ持ち出す）
     r.laneFrac += (r.targetLaneFrac - r.laneFrac) * 0.085;
 
-    // 密集馬群維持（後続が20馬身ちぎれない現実的馬群パック凝集）
+    // 自然な縦隊列（道中は脚質差で前後に適度にばらけさせて団子を解消、極端な大差のみ緩和）
     const gapFromLead = leadProg - p;
     let packCohesion = 1.0;
     if (p < straightEntryProg) {
-      if (gapFromLead > 4.6) packCohesion = 1.065;
-      else if (gapFromLead < 0.15 && leadProg - tailProg > 5.8) packCohesion = 0.965;
-    } else if (gapFromLead > 6.8) {
-      packCohesion = 1.04;
+      if (gapFromLead > 9.2) packCohesion = 1.05;
+      else if (gapFromLead < 0.15 && leadProg - tailProg > 11.5) packCohesion = 0.975;
+    } else if (gapFromLead > 10.5) {
+      packCohesion = 1.035;
     }
 
     const rawSpeed =

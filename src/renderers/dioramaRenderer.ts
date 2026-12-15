@@ -81,8 +81,9 @@ const WEAR_SEEDS = Array.from({ length: 90 }, (_, i) => ({
 }));
 
 export function getSingleLoopGeometry(w: number, h: number, state: GameState) {
-  // 実測座標適用（芝）：cx=0.500*W, cy=0.6335*H, rxTotal=0.411*W (左8.9%〜右91.1%), ryCenter=0.215*H (上41.85%〜下84.85%)
-  // 縦レーン広がり幅：±2.8% (turfWy = 0.056*H)
+  // 実測座標適用（芝・単一画像座標系 imgX=0, imgY=0, imgW=w, imgH=h）：
+  // cx=0.500*W, cy=0.6335*H, rxTotal=0.411*W (左8.9%〜右91.1%), ryCenter=0.215*H (上41.85%〜下84.85%)
+  // 馬の足元アンカー基準の縦レーン広がり幅：±0.025*H (turfWy = 0.050*H)
   const cx = 0.500 * w;
   const halfStraight = 0.195 * w;
   const xLeft = cx - halfStraight; // 0.305 * w
@@ -90,8 +91,8 @@ export function getSingleLoopGeometry(w: number, h: number, state: GameState) {
   const cy = 0.6335 * h;
   const rxCenter = 0.411 * w - halfStraight; // 0.216 * w
   const ryCenter = 0.215 * h;
-  const turfWx = 0.056 * w; // ±2.8%
-  const turfWy = 0.056 * h; // ±2.8%
+  const turfWx = 0.050 * w; // ±2.5%
+  const turfWy = 0.050 * h; // ±2.5%
   const rxIn = rxCenter - turfWx * 0.5;
   const ryIn = ryCenter - turfWy * 0.5;
   const rxOut = rxCenter + turfWx * 0.5;
@@ -133,8 +134,9 @@ export function getSingleLoopGeometry(w: number, h: number, state: GameState) {
 }
 
 /**
- * 実測座標適用（ダート）：cx=0.500*W, cy=0.617*H, rxTotal=0.315*W (左18.5%〜右81.5%), ryCenter=0.121*H (上49.6%〜下73.8%)
- * 縦レーン広がり幅：±1.3% (dirtWy = 0.026*H) — 内馬場・白ラチに絶対被らない
+ * 実測座標適用（ダート・単一画像座標系）：
+ * cx=0.500*W, cy=0.617*H, rxTotal=0.315*W (左18.5%〜右81.5%), ryCenter=0.121*H (上49.6%〜下73.8%)
+ * 馬の足元アンカー基準の縦レーン広がり幅：±0.011*H (dirtWy = 0.022*H) — 白ラチ・植え込み侵入ゼロ
  */
 export function getDirtLoopGeometry(w: number, h: number, state: GameState) {
   const cx = 0.500 * w;
@@ -144,8 +146,8 @@ export function getDirtLoopGeometry(w: number, h: number, state: GameState) {
   const cy = 0.617 * h;
   const rxCenter = 0.315 * w - halfStraight; // 0.120 * w
   const ryCenter = 0.121 * h;
-  const dirtWx = 0.026 * w; // ±1.3%
-  const dirtWy = 0.026 * h; // ±1.3%
+  const dirtWx = 0.022 * w; // ±1.1%
+  const dirtWy = 0.022 * h; // ±1.1%
   const rxIn = rxCenter - dirtWx * 0.5;
   const ryIn = ryCenter - dirtWy * 0.5;
   const rxOut = rxCenter + dirtWx * 0.5;
@@ -438,13 +440,16 @@ export function renderRacecourseDiorama(
   logicalW?: number,
   logicalH?: number,
   highlightedFacilityId?: string | null,
+  skipClear = false,
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
   const w = logicalW ?? canvas.width;
   const h = logicalH ?? canvas.height;
-  ctx.clearRect(0, 0, w, h);
+  if (!skipClear) {
+    ctx.clearRect(0, 0, w, h);
+  }
 
   // 1. 新「芝＋内ダート一体型」3段階ジオラマ画像を自動切替描画（stage1_local / stage2_regional / stage3_grand）
   const stageRes = resolveStageDioramaImage(state, () => {
@@ -601,9 +606,9 @@ export function renderRacecourseDiorama(
     ctx.setLineDash([]);
   }
 
-  // 4. 内ダートコース：ダートレース時のみ湿り砂オーバーレイ（*_dirt.jpg読込済時は手続き型帯をオフ）
+  // 4. 内ダートコース：ダートレース時のみ湿り砂オーバーレイ（一体型3枚画像なので手続き型帯はオフ）
   const dg = getDirtLoopGeometry(w, h, state);
-  const isDirtRace = program.surface === 'dirt' && state.course.hasInnerDirt;
+  const isDirtRace = program.surface === 'dirt';
   if (isDirtRace) {
     const isWetDirt = state.turf.going === '重' || state.turf.going === '不良' || state.weather === 'rain';
     if (usingBakedDirt) {
