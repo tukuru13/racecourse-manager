@@ -18,7 +18,15 @@
   box-sizing: border-box;
 }
 
-html,
+html {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  overflow-x: clip;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 body {
   margin: 0;
   padding: 0;
@@ -27,8 +35,9 @@ body {
   color: var(--ink-main);
   font-family: 'BIZ UDPGothic', 'Noto Sans JP', sans-serif;
   -webkit-tap-highlight-color: transparent;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow-x: clip;
+  overflow-y: visible;
+  touch-action: pan-y;
 }
 
 .mono {
@@ -42,10 +51,11 @@ body {
 }
 
 .app-shell {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   padding-bottom: 120px;
+  touch-action: pan-y;
 }
 
 /* === HEADER & PERSISTENT HUD === */
@@ -220,6 +230,9 @@ body {
   flex: 1;
   padding-top: 12px;
   padding-bottom: 16px;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
 .program-sheet {
@@ -413,6 +426,7 @@ body {
   aspect-ratio: 16 / 9;
   display: block;
   image-rendering: auto;
+  touch-action: pan-y;
 }
 
 /* === PERSISTENT BOTTOM PROGRESSION BAR === */
@@ -1086,7 +1100,7 @@ body {
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
-    overscroll-behavior-y: contain;
+    touch-action: pan-y;
   }
   input,
   textarea,
