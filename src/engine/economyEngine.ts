@@ -215,7 +215,7 @@ export function calculateOffWeekMaintenance(state: GameState): number {
  */
 export function getFacilityUpgradeCost(master: FacilityMaster, currentLv: number, ownerIntimacyLv: number): number {
   const discount = Math.min(0.25, ownerIntimacyLv * 0.05); // Lv1:-5% .. Lv5:-25%
-  const growthBase = currentLv >= 2 ? 1.68 : 1.48;
+  const growthBase = currentLv >= 2 ? 2.1 : 1.9;
   const raw = Math.round(master.baseCost * Math.pow(growthBase, currentLv));
   return Math.round(raw * (1 - discount));
 }
